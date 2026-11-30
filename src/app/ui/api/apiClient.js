@@ -938,6 +938,9 @@ export function envoyerMailGroupe(payload) {
 export function getEnvoisMail() {
   return request("/mailing/envois");
 }
+export function getEnvoiMail(id) {
+  return request(`/mailing/envois/${id}`);
+}
 /* ENVOIS PROGRAMMÉS (migration 179) : « 3 mois après la fin de la session ». La réponse porte
    aussi le VOCABULAIRE (déclencheurs, unités, jetons) — l'écran ne tient pas une seconde liste
    qui finirait par diverger de celle du serveur. */

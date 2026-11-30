@@ -492,6 +492,64 @@ const getEnvois = async (req, res) => {
 };
 
 /**
+ * GET /api/mailing/envois/:id — le message d'un envoi déjà parti, rendu comme il l'a été.
+ *
+ * LE CORPS EST DÉJÀ EN BASE (migration 178 : objet + corps du message de groupe, aussi écrits par
+ * la newsletter). On le REND par les MÊMES gabarits que l'aperçu et l'envoi réel — sinon on
+ * montrerait un e-mail que personne n'a reçu. Les jetons ({Prénom}…) prennent des valeurs
+ * d'EXEMPLE : chaque destinataire a reçu le sien avec ses propres informations, et le journal n'en
+ * garde pas la copie nominative. Images en `data:` (`pourApercu`) : l'iframe de l'écran est en bac
+ * à sable, sans origine ni cookie, elle ne va rien chercher à l'API.
+ */
+const getEnvoi = async (req, res) => {
+    try {
+        const [rows] = await db.promise().query(
+            `SELECT e.id, e.objet, e.corps, e.cible, e.destinataires, e.echecs, e.learner_ids,
+                    DATE_FORMAT(e.created_at, '%Y-%m-%d %H:%i') AS quand,
+                    TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) AS par
+               FROM mail_envoi e LEFT JOIN user u ON u.id = e.envoye_par
+              WHERE e.id = ? AND e.organization_id = ?`,
+            [req.params.id, req.user.organization_id]);
+        const e = rows[0];
+        if (!e) return res.status(404).json({ message: 'Envoi introuvable.' });
+
+        /* Les destinataires NOMMÉS, best-effort et bornés à l'organisme : un dossier supprimé
+           depuis est simplement absent. On ne les nomme que pour un petit groupe (envoi d'une
+           session, d'une semaine, d'une entreprise) ; pour une newsletter à plusieurs centaines,
+           la cible dit déjà « Newsletter (N stagiaires) » et une liste de noms n'apprendrait rien. */
+        let noms = [];
+        const ids = String(e.learner_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+        if (ids.length && ids.length <= 60) {
+            const places = ids.map(() => '?').join(',');
+            const [ln] = await db.promise().query(
+                `SELECT TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) AS nom
+                   FROM learner WHERE id IN (${places}) AND organization_id = ?
+                  ORDER BY last_name, first_name`,
+                [...ids, req.user.organization_id]);
+            noms = ln.map((r) => r.nom).filter(Boolean);
+        }
+
+        const orgName = orgContext.orgInfo().short_name || orgContext.orgInfo().legal_name || null;
+        const valeurs = { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza' };
+        const images = await chargerImages(db.promise(), req.user.organization_id, e.corps);
+        const rendu = modeles.messageGroupeEmail({
+            objet: rendre(e.objet, valeurs),
+            corps: rendre(e.corps, valeurs),
+            orgName, images, pourApercu: true, repondreA: orgContext.orgInfo().email || null,
+        });
+        res.json({ data: {
+            id: e.id, objet: e.objet, cible: e.cible, destinataires: e.destinataires,
+            echecs: e.echecs, quand: e.quand, par: e.par, noms,
+            subject: rendu.subject, html: rendu.html,
+        } });
+    } catch (err) {
+        if (sansTable(err)) return res.status(503).json({ message: MIGRATION });
+        console.error('Erreur lecture envoi mailing :', err);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+/**
  * POST /api/mailing/images — déposer une image dans la bibliothèque du mailing.
  *
  * ELLE EST REDIMENSIONNÉE PAR LE NAVIGATEUR avant l'envoi, comme les photos de la communauté :
@@ -865,7 +923,7 @@ const apercuSignature = (req, res) => {
     res.json({ data: { html } });
 };
 
-module.exports = { getModeles, saveModele, resetModele, apercu, getDestinataires, envoyerGroupe, getEnvois,
+module.exports = { getModeles, saveModele, resetModele, apercu, getDestinataires, envoyerGroupe, getEnvois, getEnvoi,
     getRegles, creerRegle, modifierRegle, supprimerRegle,
     televerserImage, listerImages, servirImage, supprimerImage, chargerImages, piecesImages,
     getSignature, saveSignature, apercuSignature,
