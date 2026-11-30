@@ -1,7 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const {
-    getModeles, saveModele, resetModele, apercu, getDestinataires, envoyerGroupe, getEnvois,
+    getModeles, saveModele, resetModele, apercu, getDestinataires, envoyerGroupe, getEnvois, getEnvoi,
     getRegles, creerRegle, modifierRegle, supprimerRegle,
     televerserImage, listerImages, servirImage, supprimerImage,
     getSignature, saveSignature, apercuSignature,
@@ -32,6 +32,9 @@ router.post('/apercu', authorizeRoles(...ADMIN_ROLES), apercu);
 router.post('/destinataires', authorizeRoles(...ADMIN_ROLES), getDestinataires);
 router.post('/envoi', authorizeRoles(...ADMIN_ROLES), envoyerGroupe);
 router.get('/envois', authorizeRoles(...ADMIN_ROLES), getEnvois);
+/* Le contenu d'un envoi déjà parti (migration 178) — l'école relit ce qu'elle a écrit à ses
+   stagiaires. Même garde que le reste : c'est la parole de l'organisme et la liste des destinataires. */
+router.get('/envois/:id', authorizeRoles(...ADMIN_ROLES), getEnvoi);
 
 /* LES ENVOIS PROGRAMMÉS (migration 179) — une règle part toute seule, ensuite, sans que personne
    ne la relise. C'est donc bien de l'administration : la poser engage l'école auprès de gens

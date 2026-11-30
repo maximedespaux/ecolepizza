@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   getOrganisation, updateOrganisation, getModelesMail, saveModeleMail, resetModeleMail,
-  apercuMail, destinatairesMail, envoyerMailGroupe, getEnvoisMail, getSessions, getFormations,
+  apercuMail, destinatairesMail, envoyerMailGroupe, getEnvoisMail, getEnvoiMail, getSessions, getFormations,
   getReglesMail, creerRegleMail, modifierRegleMail, supprimerRegleMail,
   televerserImageMail, getImagesMail, supprimerImageMail, API_BASE_URL,
   getStagiaires, getCompanies,
@@ -436,6 +436,8 @@ export function Groupe({ onStatus }) {
   const [apercu, setApercu] = useState(null);
   const [busy, setBusy] = useState(false);
   const [journal, setJournal] = useState([]);
+  const [vu, setVu] = useState(null);       // l'envoi déjà parti qu'on relit (contenu + destinataires)
+  const [vuBusy, setVuBusy] = useState(false);
 
   useEffect(() => {
     getSessions().then((r) => setSessions(r.data || [])).catch(() => {});
@@ -487,6 +489,15 @@ export function Groupe({ onStatus }) {
     onStatus(null);
     try { setApercu((await apercuMail({ objet, corps })).data); }
     catch (e) { onStatus({ type: "error", message: e.message }); }
+  }
+
+  /* Relire un envoi déjà parti : le serveur rend le message par les mêmes gabarits que l'envoi,
+     avec des valeurs d'exemple pour les jetons (chacun a reçu le sien). */
+  async function ouvrirEnvoi(id) {
+    setVuBusy(true); onStatus(null);
+    try { setVu((await getEnvoiMail(id)).data); }
+    catch (e) { onStatus({ type: "error", message: e.message }); }
+    finally { setVuBusy(false); }
   }
 
   async function envoyer() {
@@ -712,15 +723,48 @@ export function Groupe({ onStatus }) {
           <ul className="mail-journal">
             {journal.map((e) => (
               <li key={e.id}>
-                <span className="chiffres hint">{dateHeure(e.quand)}</span>
-                <b>{e.objet}</b>
-                <span className="hint">{e.cible} · {e.destinataires} envoyé{e.destinataires > 1 ? "s" : ""}
-                  {e.echecs > 0 && <> · {e.echecs} en échec</>}</span>
-                {e.par && <span className="hint">· {e.par}</span>}
+                <button type="button" className="mail-journal-ligne" onClick={() => ouvrirEnvoi(e.id)}
+                  disabled={vuBusy} title="Voir le message envoyé">
+                  <span className="chiffres hint">{dateHeure(e.quand)}</span>
+                  <b>{e.objet}</b>
+                  <span className="hint">{e.cible} · {e.destinataires} envoyé{e.destinataires > 1 ? "s" : ""}
+                    {e.echecs > 0 && <> · {e.echecs} en échec</>}</span>
+                  {e.par && <span className="hint">· {e.par}</span>}
+                  <Icon name="eye" size={12} className="mail-journal-voir" />
+                </button>
               </li>
             ))}
           </ul>
         </Card>
+      )}
+
+      {vu && (
+        <div className="overlay">
+          <div className="modal wide">
+            <div className="mhead">
+              <h3 style={{ margin: 0 }}>{vu.subject}</h3>
+              <button className="x" onClick={() => setVu(null)} aria-label="Fermer">×</button>
+            </div>
+            <div className="mbody">
+              <p className="hint" style={{ marginTop: 0 }}>
+                {dateHeure(vu.quand)} · {vu.cible} · {vu.destinataires} envoyé{vu.destinataires > 1 ? "s" : ""}
+                {vu.echecs > 0 && <> · {vu.echecs} en échec</>}{vu.par && <> · {vu.par}</>}
+              </p>
+              {vu.noms?.length > 0 && (
+                <p className="hint" style={{ marginTop: 0 }}>
+                  <Icon name="users" size={12} style={{ verticalAlign: "-2px" }} /> {vu.noms.join(", ")}
+                </p>
+              )}
+              <p className="hint" style={{ marginTop: 0 }}>
+                <Icon name="info" size={12} style={{ verticalAlign: "-2px" }} /> Aperçu avec des valeurs
+                d'exemple — chaque destinataire a reçu ce message avec ses propres informations.
+              </p>
+              <div className="mail-apercu">
+                <iframe title="Message envoyé" sandbox="" srcDoc={vu.html} />
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

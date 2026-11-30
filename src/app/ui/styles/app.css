@@ -6356,10 +6356,18 @@ label .requis {
 .mail-apercu > b{display:flex;align-items:center;gap:7px;padding:9px 12px;font-size:12.5px;
   background:var(--surface2);border-bottom:1px solid var(--border)}
 .mail-apercu iframe{display:block;width:100%;height:460px;border:0;background:#f4f5f8}
-.mail-journal{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.mail-journal li{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:13px;
-  padding-bottom:8px;border-bottom:1px solid var(--border-soft)}
-.mail-journal li:last-child{border-bottom:0;padding-bottom:0}
+.mail-journal{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.mail-journal li{border-bottom:1px solid var(--border-soft)}
+.mail-journal li:last-child{border-bottom:0}
+/* La ligne EST un bouton : on relit le message envoyé d'un clic (ou au clavier). Marge négative
+   pour que le fond de survol déborde jusqu'au bord de la carte, le texte restant aligné. */
+.mail-journal-ligne{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:13px;
+  width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;
+  padding:8px;margin:0 -8px;border-radius:9px}
+.mail-journal-ligne:hover{background:var(--hover)}
+.mail-journal-ligne:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.mail-journal-ligne:disabled{cursor:default;opacity:.6}
+.mail-journal-voir{margin-left:auto;color:var(--muted);flex:none}
 /* ── Règles d'envoi : la LISTE, en cartes ─────────────────────────────────────────────────────
    Une pastille dit d'un coup d'œil la famille (calendrier = date, document = événement), puis le
    nom, la règle en clair, les cibles en puces, et ce qui est déjà parti. */
