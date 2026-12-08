@@ -119,7 +119,7 @@ esbuild src/app/ui/pages/X.jsx --loader:.jsx=jsx --jsx=automatic --bundle \
 
 ### 2.5 Tests
 `cd src/api && npm test` (node:test), **~11 s** (383 fichiers ; « ~0,4 s » datait des 373 tests). État de
-référence, **relevé le 2026-11-03** : **2973 tests — 2966 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
+référence, **relevé le 2026-12-08** : **2995 tests — 2988 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
 
 Ce compteur disait « 373 / 366 » jusqu'au 2026-09-16 : le même travers que le § 4 — un chiffre
 précis, donc crédible, et faux depuis des semaines. Un relevé périmé À LA BAISSE est le pire des
@@ -262,7 +262,29 @@ le drapeau.
 
 ---
 
-## 4. Migrations — **la 217 à jouer ; la 216 à jouer ; la 215 à jouer ; la 214 à jouer (DONNÉES, facultative) ; la 213 à jouer ; la 212 à jouer ; la 211 à jouer ; la 210 à jouer ; la 209 à jouer ; la 208 à jouer ; la 207 à jouer ; la 206 À JOUER (FACULTATIVE) ; la 205 à jouer ; la 204 à REVERTER (inutilisée), la 203 à jouer ; la 202, la 201 et la 200, la 199 et la 198 à jouer ; la 197 jouée (2026-10-01) ; la 196, la 195, la 194 et la 193 à jouer, la 192 jouée (2026-09-30) ; la 191 à jouer, la 190 à reverter (2026-09-29) ; la 186 et la 188 à jouer ; toutes jouées jusqu'à la 185 ; la 177 et la 175 à constater (relevé le 2026-09-28)**
+## 4. Migrations — **la 218 à jouer ; la 217 à jouer ; la 216 à jouer ; la 215 à jouer ; la 214 à jouer (DONNÉES, facultative) ; la 213 à jouer ; la 212 à jouer ; la 211 à jouer ; la 210 à jouer ; la 209 à jouer ; la 208 à jouer ; la 207 à jouer ; la 206 À JOUER (FACULTATIVE) ; la 205 à jouer ; la 204 à REVERTER (inutilisée), la 203 à jouer ; la 202, la 201 et la 200, la 199 et la 198 à jouer ; la 197 jouée (2026-10-01) ; la 196, la 195, la 194 et la 193 à jouer, la 192 jouée (2026-09-30) ; la 191 à jouer, la 190 à reverter (2026-09-29) ; la 186 et la 188 à jouer ; toutes jouées jusqu'à la 185 ; la 177 et la 175 à constater (relevé le 2026-09-28)**
+
+**218 est À JOUER** (`218_recipe_target_pct.sql`, le PRIX CONSEILLÉ d'une fiche technique passe d'une « marge
+sur coût » à un OBJECTIF DE COÛT MATIÈRE — demandé le 2026-12-08). Une colonne `recipe.target_pct` (smallint,
+30 par défaut). La fiche affichait un prix conseillé = coût × (1 + marge%), marge 70 % par défaut : une pizza à
+1,00 € de matière sortait à 1,70 €, soit un coût matière de 59 % du prix — aberrant pour une carte (la cible d'une
+pizzeria est 25-30 %). Le bon calcul n'est pas « j'ajoute X % au coût » mais « le coût matière doit peser une PART
+donnée du prix » : prix = coût ÷ objectif (à 30 %, 1,00 € de matière se vend 3,33 € HT) — la logique déjà tenue
+par `lib/coutMatiere.js` (ratio = coût ÷ prix HT) et enseignée dans Notions & lexique. `target_pct` porte, PAR
+FICHE, cet objectif (en % du prix HT) ; 30 par défaut, le haut de la fourchette donc le prix conseillé le PLUS
+PRUDENT, pour que les fiches existantes reçoivent un objectif réaliste sans saut brutal. L'ancienne colonne
+`margin_pct` n'est PAS touchée (inerte, gardée pour un revert sans reprise). TOLÉRANT : côté serveur
+`colonneOuNull` + écriture À PART en try/catch (`ecrireObjectif`, comme `allergens`), côté écran repli
+`OBJECTIF_DEFAUT` (lib/coutFiche.js). Sans la migration, rien ne casse — le prix conseillé retombe sur 30 %
+partout (fiche, impression, Communauté), l'écran montre « objectif 30 % », et enregistrer une fiche marche
+(l'objectif saisi est simplement ignoré jusqu'à ce qu'elle soit jouée). Le prix ne figure que dans l'éditeur et la
+Communauté, PAS sur la version imprimée (FichePrint n'affiche que coût matière et coût au kg). **Elle se vérifie
+par l'API, sans SQL** : enregistrer une fiche avec un objectif ≠ 30, puis `GET /api/recipes/:id` rend `target_pct`
+à cette valeur ; sans la colonne, il est null (et l'écran affiche 30). Ou une requête, qui doit rendre 1 :
+`SELECT COUNT(*) FROM information_schema.COLUMNS WHERE table_schema='impastio' AND table_name='recipe' AND column_name='target_pct';`
+⚠️ Son revert retire la colonne : les objectifs saisis par fiche sont perdus, le prix conseillé retombe sur 30 %
+(ou sur l'ancien calcul « marge sur coût » si l'on redéploie l'ancien code — `margin_pct` est intact). Tests :
+`fiche-cout.test.js` (le prix conseillé HT = coût ÷ objectif, et non coût × marge).
 
 **217 est À JOUER** (`217_seed_quest_niv1pro.sql`, la banque Pizza Quest de la formation NIV1PRO — demandé le
 2026-11-03, tiré du « Manuel Technique Niveau I PRO », mise à jour du 14/01/2026). DONNÉES, à jouer APRÈS la 102

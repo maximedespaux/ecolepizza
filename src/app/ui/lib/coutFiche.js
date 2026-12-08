@@ -35,6 +35,10 @@ export const MASS_VOL = { g: 1000, kg: 1, mg: 1e6, l: 1, ml: 1000, cl: 100 };
    désigne le même ingrédient. */
 export const COULEURS_PART = ["#f5b800", "#f0564f", "#3aa0e0"];
 
+/* Objectif de coût matière par défaut d'une réalisation, en % du prix HT (migration 218 :
+   `recipe.target_pct`, 30 par défaut). Repli quand la colonne manque ou la fiche n'en porte pas. */
+export const OBJECTIF_DEFAUT = 30;
+
 /** Coût d'une ligne : quantité en g au prix du kilo, ou nombre de pièces au prix de la pièce. */
 export const coutLigne = (t) => (t.unit === "piece"
   ? num(t.qty) * num(t.unit_price)
@@ -106,7 +110,8 @@ export function prixUnitairePreparation(total, poidsG, yieldQty, yieldUnit) {
  *   coutKg    — coût au kg : du produit fini pour une préparation, de la pizza sinon ;
  *   prep      — pour une préparation : le prix unitaire et sa source (rendement / poids / lot) ;
  *   perte     — pour une préparation à rendement en masse : écart produit fini / ingrédients ;
- *   prix, marge, lot — pour une réalisation : prix conseillé, marge en euros, coût du lot.
+ *   objectif  — pour une réalisation : l'objectif de coût matière visé (0..1) ;
+ *   prix, marge, lot — pour une réalisation : prix conseillé HT (coût ÷ objectif), marge en euros, coût du lot.
  */
 export function coutFiche(r) {
   const brutes = [
@@ -132,8 +137,14 @@ export function coutFiche(r) {
     if (p.source === "rendement" && p.unit === "g" && poids > 0) out.perte = (p.quantite * 1000 - poids) / poids;
   }
   if (r?.kind === "RECETTE") {
-    const marge = num(r.margin_pct);
-    out.prix = total * (1 + marge / 100);
+    // Prix conseillé HT = coût ÷ OBJECTIF de coût matière, et NON coût × (1 + marge). Une « marge
+    // sur coût » de 70 % donnait coût × 1,70, soit un coût matière de 59 % du prix — aberrant pour
+    // une carte (la cible d'une pizzeria est 25 à 30 %). Le coût matière doit peser une PART donnée
+    // du prix : à 30 %, 1,00 € de matière se vend 3,33 € HT. Même logique que lib/coutMatiere.js et
+    // Notions & lexique. `target_pct` : migration 218 ; sans elle, repli sur OBJECTIF_DEFAUT.
+    const objectif = Math.min(100, Math.max(1, num(r.target_pct) || OBJECTIF_DEFAUT)) / 100;
+    out.objectif = objectif;
+    out.prix = total / objectif;
     out.marge = out.prix - total;
     out.lot = total * Math.max(1, num(r.servings));
   }

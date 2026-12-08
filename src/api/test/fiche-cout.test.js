@@ -33,7 +33,7 @@ const pres = (a, b, tol = 0.005) => Math.abs(a - b) <= tol;
 
 // La Reine du relevé : empâtement importé (0,19 € le pâton de 250 g), sauce, fromage, jambon.
 const reine = () => ({
-    kind: 'RECETTE', paton_g: 250, flour_price: 1.2, margin_pct: 70, servings: 6,
+    kind: 'RECETTE', paton_g: 250, flour_price: 1.2, target_pct: 30, servings: 6,
     ingredients: [
         { label: 'Pâte napolitaine 24 h', unit: 'piece', qty: 1, unit_price: 0.19, component_recipe_id: 'p1', component_kind: 'PATE', piece_g: 250 },
         { label: 'Sauce tomate', unit: 'g', qty: 80, unit_price: 4, component_recipe_id: 's1', component_kind: 'PREPARATION' },
@@ -55,7 +55,8 @@ test('une réalisation qui importe son empâtement ne recompte pas la pâte', as
     // 0,19 + 0,32 + 0,871 + 0,744 : rien de plus.
     assert.ok(pres(c.total, 2.125), `coût matière attendu 2,125 €, obtenu ${c.total}`);
     assert.ok(!c.lignes.some((l) => l.estimee), 'pas de « Pâte (estimation) » quand un empâtement est importé');
-    assert.ok(pres(c.prix, 2.125 * 1.7), 'le prix conseillé suit le coût juste');
+    // Prix conseillé HT = coût ÷ objectif de coût matière (30 %), et non coût × marge : 2,125 / 0,30.
+    assert.ok(pres(c.prix, 2.125 / 0.30), 'le prix conseillé suit le coût juste');
 });
 
 test('sans empâtement importé, la pâte estimée compte — une fois, en tête de la composition', async () => {

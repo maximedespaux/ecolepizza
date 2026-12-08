@@ -103,6 +103,7 @@ async function colsRecette(conn) {
     return `id, kind, author_user_id, author_name, name, type, description, servings, paton_g,
         flour_price, margin_pct, yield_qty, yield_unit, dough_params, visibility,
         ${await colonneOuNull(conn, 'recipe', 'allergens')},
+        ${await colonneOuNull(conn, 'recipe', 'target_pct')},
         DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i') AS updated_at`;
 }
 
@@ -508,6 +509,18 @@ async function ecrireAllergenes(conn, id, body) {
     catch (e) { if (!(e && e.code === 'ER_BAD_FIELD_ERROR')) throw e; }
 }
 
+/* L'objectif de coût matière de la fiche (migration 218), écrit À PART et TOLÉRÉ : sans la colonne,
+   l'écriture échoue seule et la fiche s'enregistre quand même (le prix conseillé retombe alors sur
+   30 % par défaut, cf. src/app/ui/lib/coutFiche.js). `'target_pct' in body` : un ancien client qui
+   n'en envoie pas ne l'écrase pas — à la création la colonne garde son défaut (30), à la
+   modification sa valeur. Borné à 1-100 % (un objectif de 0 % donnerait un prix infini). */
+async function ecrireObjectif(conn, id, body) {
+    if (!(body && 'target_pct' in body)) return;
+    const pct = Math.min(100, Math.max(1, parseInt(body.target_pct, 10) || 30));
+    try { await conn.query('UPDATE recipe SET target_pct = ? WHERE id = ?', [pct, id]); }
+    catch (e) { if (!(e && e.code === 'ER_BAD_FIELD_ERROR')) throw e; }
+}
+
 /** POST /api/recipes — crée une recette. */
 const createRecipe = async (req, res) => {
     try {
@@ -527,6 +540,7 @@ const createRecipe = async (req, res) => {
         );
         await saveIngredients(conn, id, (req.body || {}).ingredients);
         await ecrireAllergenes(conn, id, req.body || {});
+        await ecrireObjectif(conn, id, req.body || {});
         res.status(201).json({ data: { id } });
     } catch (err) {
         if (noTable(err)) return res.status(422).json({ message: 'Espace recettes non initialisé (migration 071).' });
@@ -561,6 +575,7 @@ const updateRecipe = async (req, res) => {
         );
         await saveIngredients(conn, req.params.id, (req.body || {}).ingredients);
         await ecrireAllergenes(conn, req.params.id, req.body || {});
+        await ecrireObjectif(conn, req.params.id, req.body || {});
         // Corriger la fiche d'un AUTRE laisse une trace, comme tout geste de modération.
         if (moderation) logAudit(req, 'recipe.update', 'Recipe', req.params.id, { libelle: r.name });
         res.json({ data: { id: req.params.id } });

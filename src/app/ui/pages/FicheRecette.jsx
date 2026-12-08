@@ -52,7 +52,7 @@ const YIELD_UNITS = ["g", "kg", "ml", "l", "piece"];
 const NEW = () => ({
   id: null, kind: "RECETTE", name: "", type: "Classique", description: "", servings: 6, paton_g: 250, flour_price: 1.2,
   // Toute fiche est partagée à la communauté (plus de choix) : une nouvelle fiche naît donc « SHARED ».
-  visibility: "SHARED", margin_pct: 70, yield_qty: "", yield_unit: "g", dough_params: { ...DP_DEFAULT },
+  visibility: "SHARED", target_pct: 30, yield_qty: "", yield_unit: "g", dough_params: { ...DP_DEFAULT },
   allergens: [], // codes d'allergènes PROPRES (cochés à la main) ; les hérités se calculent à l'affichage
   ingredients: [], steps: [], cooking: { type: "", temp: "", energy: "", time: "" }, pate: "",
 });
@@ -97,7 +97,7 @@ const heure = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMin
 function signature(r) {
   return JSON.stringify([
     r.name || "", r.type || "", r.description || "", nbSig(r.servings), nbSig(r.paton_g), nbSig(r.flour_price),
-    nbSig(r.margin_pct), nbSig(r.yield_qty), r.yield_unit || "", r.visibility || "PRIVATE",
+    nbSig(r.target_pct), nbSig(r.yield_qty), r.yield_unit || "", r.visibility || "PRIVATE",
     r.kind === "PATE" ? r.dough_params : null, r.steps || [], r.kind === "RECETTE" ? (r.cooking || {}) : null, r.pate || "",
     r.allergens || [], // cocher/décocher un allergène rend la fiche « modifiée »
     (r.ingredients || []).map((t) => [t.label || "", nbSig(t.qty), t.unit, nbSig(t.unit_price), t.product_id || null, t.component_recipe_id || null]),
@@ -1313,7 +1313,7 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
       dpv = dpv || {};
       const charge = { ...NEW(), ...d,
         servings: nbChamp(d.servings), paton_g: nbChamp(d.paton_g), flour_price: nbChamp(d.flour_price),
-        margin_pct: nbChamp(d.margin_pct), yield_qty: nbChamp(d.yield_qty),
+        target_pct: d.target_pct == null ? 30 : nbChamp(d.target_pct), yield_qty: nbChamp(d.yield_qty),
         dough_params: { ...DP_DEFAULT, ...(d.kind === "PATE" ? dpv : {}) },
         steps: Array.isArray(dpv.steps) ? dpv.steps : [],
         cooking: (dpv.cooking && typeof dpv.cooking === "object") ? { ...NEW_COOKING(), ...dpv.cooking } : NEW_COOKING(),
@@ -1430,17 +1430,19 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
       <div className="fe-panel-corps">
       <span className="fe-panel-eyebrow">Réalisation · {r.type}</span>
       <div className="fe-panel-kpi">
-        <span className="fe-panel-lbl">Prix conseillé</span>
+        <span className="fe-panel-lbl">Prix conseillé HT</span>
         <span className="fe-panel-big"><b className="chiffres">{euroFixe(cf.prix)}</b><span>/ pizza</span></span>
       </div>
       <label className="fe-marge">
-        <span className="fe-marge-t">Marge sur coût <b className="chiffres">{num(r.margin_pct)}&nbsp;%</b></span>
-        <input type="range" min="0" max="300" step="5" value={num(r.margin_pct)} onChange={set("margin_pct")} aria-label="Marge sur coût, en pourcentage" />
+        <span className="fe-marge-t">Objectif coût matière <b className="chiffres">{num(r.target_pct)}&nbsp;%</b></span>
+        <input type="range" min="15" max="40" step="1" value={num(r.target_pct)} onChange={set("target_pct")} aria-label="Objectif de coût matière, en pourcentage du prix HT" />
+        <span className="hint" style={{ display: "block", marginTop: 3 }}>Prix = coût ÷ objectif · cible <b>25-30 %</b> du prix HT.</span>
       </label>
       <Repartition lignes={cf.lignes} />
       <div className="fe-rows">
         <Row label="Coût matière / pizza" value={euroFixe(cf.total)} />
-        <Row label={`Marge (${num(r.margin_pct)} %)`} value={`+ ${euroFixe(cf.marge)}`} accent />
+        <Row label="Coefficient multiplicateur" value={`× ${(1 / (cf.objectif || 0.3)).toFixed(1)}`} />
+        <Row label="Marge brute / pizza" value={`+ ${euroFixe(cf.marge)}`} accent />
         {cf.poids > 0 && <Row label="Coût au kg" value={euroFixe(cf.coutKg)} />}
       </div>
       <label className="fe-lot">
@@ -1455,7 +1457,7 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
   );
 
   // Le dock (écran étroit) : le chiffre clé et « Enregistrer », sous le pouce.
-  const dock = isRecette ? { t: `${euroFixe(cf.prix)} conseillé`, s: `${euroFixe(cf.total)} de matière · marge ${num(r.margin_pct)} %` }
+  const dock = isRecette ? { t: `${euroFixe(cf.prix)} conseillé`, s: `${euroFixe(cf.total)} de matière · objectif ${num(r.target_pct)} %` }
     : isPrep ? { t: `${euroFixe(pr.unitPrice)}${garnGrand.u ? ` ${garnGrand.u}` : ""}`, s: `${euroFixe(cf.total)} de matière pour le lot` }
     : { t: `${euroFixe(perUnit)} / pâton`, s: `${effNb} pâtons de ${patonG} g` };
 
