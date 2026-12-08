@@ -223,8 +223,8 @@ export const GESTION = [
         head: ["Tranche", "Part idéale des produits"],
         rows: [["Basse", "25 %"], ["Médiane", "50 %"], ["Haute", "25 %"]],
       }, note: "Le gros de l'offre doit être au milieu : c'est là que le client se décide. Autrement dit, la tranche médiane doit peser autant que les deux autres réunies." },
-      { t: "3 (La réaction des clients (offre vs demande)", p: "Le principe le plus important à terme, parce qu'il ne se lit pas sur la carte mais dans le tiroir-caisse : ce que tu proposes correspond-il à ce que les clients prennent vraiment ? On compare le prix moyen offert (ta carte) au prix moyen demandé (tes ventes réelles).", note: "Si tes clients achètent surtout dans la tranche basse alors que ton offre est centrée sur la médiane, ta carte est décalée par rapport à ta clientèle) c'est elle qu'il faut suivre, pas l'inverse." },
-      { t: "4 (La promotion (mise en avant)", p: "Un plat que tu mets en avant) suggestion, ardoise, menu, doit être positionné dans la zone médiane, là où se trouve la demande.", note: "Un produit en promotion n'est pas un produit à bas prix : c'est un plat proposé à un prix attractif dans le but d'augmenter sa popularité." },
+      { t: "3. La réaction des clients (offre vs demande)", p: "Le principe le plus important à terme, parce qu'il ne se lit pas sur la carte mais dans le tiroir-caisse : ce que tu proposes correspond-il à ce que les clients prennent vraiment ? On compare le prix moyen offert (ta carte) au prix moyen demandé (tes ventes réelles).", note: "Si tes clients achètent surtout dans la tranche basse alors que ton offre est centrée sur la médiane, ta carte est décalée par rapport à ta clientèle : c'est elle qu'il faut suivre, pas l'inverse." },
+      { t: "4. La promotion (mise en avant)", p: "Un plat que tu mets en avant (suggestion, ardoise, menu) doit être positionné dans la zone médiane, là où se trouve la demande.", note: "Un produit en promotion n'est pas un produit à bas prix : c'est un plat proposé à un prix attractif dans le but d'augmenter sa popularité." },
     ],
   },
   {
@@ -242,6 +242,131 @@ export const GESTION = [
           ["💀 Poids morts", "Faible / Faible", "Ni vendue ni rentable : à retirer de la carte"],
         ],
       }, note: "À refaire à chaque changement de carte : une étoile peut devenir un poids mort en une saison." },
+    ],
+  },
+  {
+    key: "ratios", title: "Lire un ratio", icon: "bar-chart", color: "#9b6dd6",
+    intro: "Une seule formule, des cibles qui changent selon le service.",
+    sections: [
+      { t: "La règle", p: "Un ratio de gestion, c'est toujours un poste de charge rapporté au chiffre d'affaires : poste ÷ CA HT. Matière, personnel, loyer, énergie se lisent tous de la même façon, sur le même CA HT. Ce n'est pas une formule par poste : c'est une seule formule appliquée à chacun." },
+      { t: "Toujours en HT, jamais en TTC", note: "On compare une charge au CA qu'on garde vraiment, avant la TVA qu'on reverse. Et comme la TVA change selon le canal (10 % chaud, 5,5 % froid), le HT est le seul moyen de comparer deux services entre eux." },
+      { t: "Les cibles bougent selon le service", table: {
+        head: ["Poste (÷ CA HT)", "Sur place", "Emporter", "Livraison"],
+        rows: [
+          ["Coût matière", "28-32 %", "+ emballage", "+ emballage"],
+          ["Personnel", "30-38 %", "20-28 %", "15-22 %"],
+          ["Loyer", "8-12 %", "6-10 %", "selon local"],
+          ["Commission plateforme", "0", "0", "25-35 % !"],
+        ],
+      }, note: "Ordres de grandeur, à caler sur tes vrais chiffres. Le gros piège de la pizza : une plateforme de livraison prend 25 à 35 % du prix de vente, soit souvent plus que toute la matière. C'est une charge variable propre au canal, à traiter comme telle." },
+      { t: "Le prime cost, l'ancre", p: "Matière + personnel réunis, c'est le prime cost : vise moins de 60 à 65 % du CA. Ce qui bouge d'un service à l'autre, c'est la répartition entre les deux (le sur place paie la salle, l'emporter non), pas le total à surveiller." },
+      { t: "Le réflexe : le ratio par canal", note: "Sépare ton CA par canal (sur place / emporter / livraison), calcule chaque ratio sur le CA de son canal, puis un ratio global pondéré par le mix. Une part livraison qui grossit ronge la marge en silence par la commission : seul le ratio par canal le montre." },
+    ],
+  },
+  {
+    key: "resultat", title: "Le compte de résultat", icon: "trending-down", color: "#e0683a",
+    intro: "De ton chiffre d'affaires à ce qu'il te reste vraiment : la cascade.",
+    sections: [
+      { t: "La cascade", p: "Un compte de résultat se lit de haut en bas : on part du chiffre d'affaires et on retire les charges par étages. À chaque étage, un indicateur. Ce n'est pas une pile de chiffres, c'est un escalier : chaque marche enlève un type de dépense." },
+      { t: "Les étages", table: {
+        head: ["Étage", "On retire…", "Il reste"],
+        rows: [
+          ["Chiffre d'affaires HT", "—", "100 %"],
+          ["Coût matière", "les ingrédients", "Marge brute ≈ 70 %"],
+          ["Masse salariale", "salaires + charges", "—"],
+          ["Charges externes", "loyer, énergie, assurances…", "EBE ≈ 10-20 %"],
+          ["Amortissements", "le four, le matériel étalés", "Résultat d'exploitation"],
+          ["Intérêts & impôts", "la banque, le fisc", "Résultat net"],
+        ],
+      }, note: "L'EBE (excédent brut d'exploitation) est le vrai moteur : le cash que l'activité dégage avant la banque et le fisc. C'est lui qu'on regarde pour dire si l'affaire tourne, pas le résultat net, qui dépend des choix de financement." },
+      { t: "Marge brute n'est pas bénéfice", note: "La marge brute (CA − coût matière) a l'air énorme, ≈ 70 %, mais ce n'est pas ce que tu gagnes : les salaires et le loyer, les deux plus gros postes, ne sont pas encore payés. C'est le piège classique du débutant." },
+      { t: "Le prime cost", p: "Matière + personnel réunis : vise moins de 60 à 65 % du CA. Au-dessus, les deux étages du haut mangent tout, et aucun EBE ne descend." },
+    ],
+  },
+  {
+    key: "charges", title: "Charges fixes & variables", icon: "sliders", color: "#3fa29b",
+    intro: "Ce qui tombe porte fermée, et ce qui monte avec les ventes.",
+    sections: [
+      { t: "Deux familles", p: "Toute dépense est soit fixe, soit variable. Une charge fixe tombe que tu vendes 10 ou 300 pizzas ; une charge variable monte et descend avec le nombre de pizzas. Savoir les séparer, c'est pouvoir répondre à « est-ce que j'ouvre le lundi ? » ou « est-ce que je prends la livraison ? »." },
+      { t: "Où va quoi", table: {
+        head: ["Charges FIXES", "Charges VARIABLES"],
+        rows: [
+          ["Loyer", "Coût matière"],
+          ["Assurances", "Emballages (emporter / livraison)"],
+          ["Abonnements, compta", "Énergie de cuisson"],
+          ["Salaires de base", "Commissions de plateforme"],
+          ["Amortissements", "Heures d'extra"],
+        ],
+      }, note: "Certaines charges sont mixtes : l'énergie a une part fixe (l'éclairage) et une part variable (le four qui tourne). On tranche au plus près : la part qui bouge avec les ventes est variable." },
+      { t: "Ce que ça sert à calculer", p: "La différence entre le CA et les charges variables, c'est la marge sur coûts variables : ce qui reste de chaque euro vendu pour payer les charges fixes. C'est la clé du seuil de rentabilité, la notion suivante." },
+    ],
+  },
+  {
+    key: "seuil", title: "Le seuil de rentabilité", icon: "calculator", color: "#cf4b7d",
+    intro: "Le CA minimum pour ne rien perdre — en euros, et en pizzas par jour.",
+    sections: [
+      { t: "L'idée", p: "Le seuil de rentabilité, c'est le chiffre d'affaires à partir duquel tu ne perds plus d'argent : ni bénéfice, ni perte. En dessous, tu travailles à perte ; au-dessus, tu gagnes." },
+      { t: "Le calcul", table: {
+        head: ["Grandeur", "Formule"],
+        rows: [
+          ["Marge sur coûts variables (MCV)", "CA − charges variables"],
+          ["Taux de MCV", "MCV ÷ CA"],
+          ["Seuil de rentabilité", "charges fixes ÷ taux de MCV"],
+          ["Point mort", "(seuil ÷ CA annuel) × 365 jours"],
+        ],
+      }, note: "Le point mort, c'est le JOUR de l'année où tu atteins le seuil : avant, tu rembourses tes charges fixes ; après, tu engranges." },
+      { t: "Le traduire en pizzas", p: "Un seuil en euros reste abstrait. Divise-le par ton prix moyen HT, puis par tes jours d'ouverture : tu obtiens le nombre de pizzas par jour rien que pour ne rien perdre. C'est le chiffre qui parle au pizzaïolo." },
+    ],
+  },
+  {
+    key: "tresorerie", title: "La trésorerie", icon: "landmark", color: "#2d86c7",
+    intro: "On peut être rentable et manquer d'argent : cash is king.",
+    sections: [
+      { t: "Résultat n'est pas trésorerie", p: "Le résultat dit si tu gagnes de l'argent sur le papier. La trésorerie dit s'il y en a sur le compte, aujourd'hui. Les deux ne bougent pas ensemble : une affaire rentable peut tomber à sec, et c'est la première cause de faillite, bien avant la non-rentabilité." },
+      { t: "Pourquoi l'écart", ul: [
+        "La TVA que tu encaisses n'est pas à toi : tu la reverses plus tard.",
+        "Le remboursement d'un emprunt sort du compte sans être une charge du résultat (seuls les intérêts le sont).",
+        "Les fournisseurs se paient à échéance, le stock s'achète d'avance.",
+        "La saisonnalité : les charges tombent tous les mois, le CA non.",
+      ] },
+      { t: "L'avantage de la pizza", note: "En pizza, le client paie comptant : pas de créances à attendre, et le stock tourne vite. La trésorerie y est plus facile que dans beaucoup de métiers — à condition de ne jamais confondre la TVA collectée avec de l'argent gagné." },
+    ],
+  },
+  {
+    key: "financement", title: "Le plan de financement", icon: "building", color: "#b07a3c",
+    intro: "Ce qu'il faut réunir pour ouvrir — et d'où ça vient.",
+    sections: [
+      { t: "Besoins et ressources", p: "Un plan de financement met face à face ce dont tu as besoin pour ouvrir (les besoins) et l'argent que tu réunis pour le payer (les ressources). Les deux colonnes doivent s'équilibrer : à besoins connus, il faut trouver les ressources." },
+      { t: "Les deux colonnes", table: {
+        head: ["Besoins (ce que ça coûte)", "Ressources (d'où vient l'argent)"],
+        rows: [
+          ["Four, matériel, agencement", "Apport personnel"],
+          ["Travaux", "Emprunt bancaire"],
+          ["Droit au bail / fonds de commerce", "Aides, subventions"],
+          ["Stock de départ", "—"],
+          ["Trésorerie de démarrage", "—"],
+        ],
+      }, note: "Règle usuelle : un apport d'environ 20 à 30 % du total. Et prévois toujours une trésorerie de démarrage : les charges tombent avant que le CA monte, et ouvrir sous-capitalisé tue plus de pizzerias qu'une mauvaise pâte." },
+      { t: "Le BFR", p: "Le besoin en fonds de roulement, c'est l'argent immobilisé en permanence par le décalage entre payer (fournisseurs, stock) et encaisser (clients). En pizza il est faible, voire négatif : le client paie comptant pendant que le fournisseur attend 30 jours — c'est lui qui finance ton stock." },
+    ],
+  },
+  {
+    key: "tableau", title: "Le tableau de bord", icon: "dashboard", color: "#6b7a8f",
+    intro: "Les quelques chiffres à lire chaque semaine, pas une fois par an.",
+    sections: [
+      { t: "Piloter, c'est lire", p: "La gestion n'est pas un calcul qu'on fait à l'ouverture et qu'on oublie : c'est un tableau de bord qu'on lit, chaque semaine ou chaque mois. Quelques indicateurs suffisent, toujours les mêmes, pour voir une dérive avant qu'elle coûte cher." },
+      { t: "Les indicateurs qui comptent", table: {
+        head: ["Indicateur", "Cible", "Où le lire"],
+        rows: [
+          ["Ratio coût matière", "28-32 %", "achats ÷ CA HT"],
+          ["Ratio de personnel", "30-38 %", "masse salariale ÷ CA HT"],
+          ["Prime cost", "< 60-65 %", "matière + personnel"],
+          ["Ticket moyen réel", "≈ ton TMT", "CA ÷ nombre de tickets"],
+          ["Taux de perte / gâche", "le plus bas", "jetés ÷ achats"],
+          ["Mix par canal", "à surveiller", "sur place / emporter / livraison"],
+        ],
+      }, note: "Relie tes autres notions : le ratio et le ticket moyen se lisent ici au niveau de l'affaire, et le mix par canal explique pourquoi un ratio matière stable peut cacher une marge qui s'effrite — la livraison et ses commissions." },
+      { t: "La règle", note: "Un indicateur qu'on ne lit jamais ne sert à rien. Mieux vaut quatre chiffres regardés chaque lundi que vingt tableaux regardés jamais." },
     ],
   },
 ];
@@ -292,6 +417,29 @@ export const LEXIQUE = [
   { t: "Règle d'Omnès", d: "4 principes d'étalement des prix d'une carte : ouverture de gamme (2,5 à 3), dispersion (25/50/25), réaction des clients (offre vs demande) et promotion (mise en avant en zone médiane).", g: true },
   { t: "Ticket moyen réel", d: "Chiffre d'affaires ÷ nombre de tickets : ce que le client dépense vraiment.", g: true },
   { t: "Ticket moyen théorique", d: "(Somme des prix ÷ nombre de plats) × 2 : ce que la carte suggère. Écart toléré avec le réel : ±20 %.", g: true },
+  { t: "Amortissement", d: "Le coût d'un équipement (le four, le matériel) étalé sur sa durée d'usage, au lieu d'être compté en une fois l'année de l'achat.", g: true },
+  { t: "Apport personnel", d: "L'argent que l'exploitant met lui-même à l'ouverture. Règle usuelle : 20 à 30 % du total des besoins.", g: true },
+  { t: "BFR (besoin en fonds de roulement)", d: "L'argent immobilisé par le décalage entre payer (stock, fournisseurs) et encaisser (clients). Faible, voire négatif, en pizza : le client paie comptant.", g: true },
+  { t: "CAF (capacité d'autofinancement)", d: "Le cash que l'activité dégage et peut réinvestir ou rembourser : en gros, résultat net + amortissements.", g: true },
+  { t: "Charge fixe", d: "Dépense qui tombe quel que soit le volume vendu : loyer, assurances, abonnements, salaires de base.", g: true },
+  { t: "Charge variable", d: "Dépense qui monte avec les ventes : matière, emballage, énergie de cuisson, commission de plateforme.", g: true },
+  { t: "Chiffre d'affaires (CA)", d: "Le total des ventes HT sur une période. C'est le dénominateur de tous les ratios de gestion.", g: true },
+  { t: "Coefficient multiplicateur", d: "Prix de vente ÷ coût. Un coefficient 3,3 sur un coût de 3 € donne 10 € de prix. L'inverse du ratio de coût matière.", g: true },
+  { t: "Commission de plateforme", d: "Part prélevée par un service de livraison (Uber Eats, Deliveroo…), 25 à 35 % du prix de vente : une charge variable propre au canal livraison.", g: true },
+  { t: "EBE (excédent brut d'exploitation)", d: "Ce que l'activité dégage avant amortissements, intérêts et impôts : le vrai moteur. Viser 10 à 20 % du CA.", g: true },
+  { t: "Fonds de commerce", d: "Ce qui fait tourner le commerce et se transmet : clientèle, bail, matériel, nom. Ce qu'on achète pour reprendre un établissement.", g: true },
+  { t: "Indicateur de pilotage (KPI)", d: "Un chiffre suivi régulièrement pour piloter l'affaire : ratio matière, ratio de personnel, ticket moyen, prime cost…", g: true },
+  { t: "Marge sur coûts variables", d: "CA − charges variables : ce qui reste de chaque euro vendu pour payer les charges fixes. La base du seuil de rentabilité.", g: true },
+  { t: "Plan de financement", d: "Le face-à-face besoins (ce qu'il faut pour ouvrir) / ressources (apport, emprunt, aides), qui doivent s'équilibrer.", g: true },
+  { t: "Point mort", d: "Le jour de l'année où le seuil de rentabilité est atteint : avant, on couvre les charges fixes ; après, on gagne.", g: true },
+  { t: "Prime cost", d: "Coût matière + coût du personnel réunis. L'indicateur d'ensemble d'une pizzeria : viser moins de 60 à 65 % du CA.", g: true },
+  { t: "Ratio de gestion", d: "Un poste de charge rapporté au CA HT (poste ÷ CA HT). Même formule pour la matière, le personnel ou le loyer : seule la cible change.", g: true },
+  { t: "Ratio de personnel", d: "Masse salariale (salaires + charges) ÷ CA HT. Plus bas en emporter / livraison (pas de salle) qu'en service à table.", g: true },
+  { t: "Résultat net", d: "Ce qu'il reste tout en bas du compte de résultat, une fois toutes les charges, la banque et le fisc payés.", g: true },
+  { t: "Seuil de rentabilité", d: "Le CA minimum pour ne rien perdre : charges fixes ÷ taux de marge sur coûts variables.", g: true },
+  { t: "Taux de marge", d: "Marge ÷ coût, en %. À ne pas confondre avec le taux de marque : le même euro de marge donne deux pourcentages différents.", g: true },
+  { t: "Taux de marque", d: "Marge ÷ prix de vente, en %. C'est lui qui se rapproche du raisonnement « part du prix » ; le taux de marge, lui, se compte sur le coût.", g: true },
+  { t: "Trésorerie", d: "L'argent réellement disponible sur le compte. Différente du résultat : on peut être rentable et à sec (TVA à reverser, emprunt, saisonnalité).", g: true },
 ];
 
 // --- À VALIDER ------------------------------------------------------------------------------
@@ -325,4 +473,12 @@ export const EXEMPLES = {
   tmt: "Ta carte : 8 pizzas, 129,50 € au total → 16,19 € de moyenne → TMT = 16,19 × 2 = 32,38 €. Ce mois-ci : 29 000 € de CA pour 1 000 tickets → TMR = 29 €. Écart = −10 % : dans la tolérance des ±20 %, ta carte et ta clientèle sont alignées. À −30 %, il faudrait revoir la carte : elle serait perçue trop chère.",
   omnes: "Carte de 8 pizzas, de la Marinara à 9 € à la Truffe à 24 €. Ouverture de gamme = 24 ÷ 9 = 2,67 → pile dans la fourchette 2,5-3 ✓. Tranches de 5 € : 2 pizzas de 9 à 14 €, 4 de 14 à 19 €, 2 de 19 à 24 € → 25 / 50 / 25 ✓. Restent les principes 3 et 4 : ouvre ta caisse et vérifie que tes clients achètent bien au milieu, et que ta suggestion du moment y est aussi.",
   bcg: "Marge contributive moyenne de ta carte : 10 € par pizza. La Margherita (11,50 €) ne laisse que 8 € (sous la moyenne) mais se vend 300 fois sur 1 000 : c'est une vache à lait, tu montes son prix de 50 centimes ou tu rognes son coût. La Truffe (24 €) laisse 14 € mais ne part que 20 fois : dilemme, tu la passes en suggestion du chef. La Chorizo laisse 11,40 € et se vend bien : étoile, tu n'y touches pas. La Marinara ne se vend pas et ne rapporte rien : tu la sors.",
+  // Gestion — business plan
+  ratios: "Ce mois-ci : 20 000 € de CA HT, dont 8 000 € sur place et 12 000 € en livraison. Tu paies 6 400 € de personnel → 32 % globalement, dans la cible. Mais regarde par canal : en livraison, la plateforme a prélevé 3 360 € (28 % des 12 000 €) — une charge qui n'existe pas sur place. Ajoute la matière (30 %) et l'emballage, et la livraison a mangé plus de 60 % du CA avant même les salaires. C'est pour ça qu'on affiche la pizza un peu plus cher sur l'appli : la commission se rhabille dans le prix.",
+  resultat: "Pizzeria à 240 000 € de CA HT sur l'année. Matière 30 % → il reste 168 000 € de marge brute. Personnel 33 % (79 200 €) et charges externes 22 % (52 800 €, dont 24 000 € de loyer) → EBE = 36 000 €, soit 15 % du CA : sain. Puis 12 000 € d'amortissement du four et du matériel, 4 000 € d'intérêts → il reste environ 15 000 € de résultat net. Les 168 000 € de marge brute du départ ont fondu à 15 000 € : tout est dans les étages du milieu.",
+  charges: "Tu hésites à ouvrir le lundi midi. Tes charges fixes (loyer, assurances, salaires de base) tombent de toute façon : le lundi ne les augmente pas. Ouvrir n'ajoute que des charges variables (matière, énergie, un extra). Donc tant qu'un lundi rapporte plus que ses seules charges variables, il contribue à payer le loyer, même sans être une grosse journée. C'est pour ça qu'on raisonne en marge sur coûts variables, pas en bénéfice par jour.",
+  seuil: "Charges fixes : 120 000 €/an. Charges variables : 90 000 € pour 240 000 € de CA → marge sur coûts variables = 150 000 €, soit un taux de 62,5 %. Seuil = 120 000 ÷ 0,625 = 192 000 €/an : il faut faire 192 000 € rien que pour couvrir les charges, soit 80 % du CA actuel. Point mort = (192 000 ÷ 240 000) × 365 ≈ le 25 septembre. En pizzas : 192 000 ÷ 13 € ≈ 14 800 pizzas ÷ 300 jours ≈ 49 pizzas par jour pour ne rien perdre.",
+  tresorerie: "Sur l'année tu dégages 15 000 € de résultat net : rentable. Mais la banque te prélève 14 000 € de capital d'emprunt (qui ne compte pas dans le résultat), et la TVA de décembre (≈ 2 000 €) part début janvier. Un mois creux de janvier, et malgré un bénéfice annuel, le compte passe sous zéro. D'où le plan de trésorerie mois par mois : encaissements − décaissements = solde cumulé, pour voir le trou venir avant qu'il arrive.",
+  financement: "Pour ouvrir : four 25 000 €, matériel et agencement 30 000 €, travaux 20 000 €, droit au bail 15 000 €, stock de départ 3 000 €, trésorerie de démarrage 12 000 € → 105 000 € de besoins. En face : 25 000 € d'apport (24 %) et 80 000 € d'emprunt. L'apport est un peu juste sous les 20-30 % conseillés : la banque demandera peut-être un garant. Le BFR, lui, est quasi nul — tes clients paient comptant, tes fournisseurs à 30 jours.",
+  tableau: "Lundi matin, tu relèves la semaine : CA 5 200 € (prévision 5 000, ✓), ticket moyen réel 28 € (ta carte en annonce 30, dans les clous), ratio matière 31 % (un point au-dessus de la cible : à surveiller), ratio de personnel 34 %, prime cost 65 % (à la limite haute). Un chiffre saute aux yeux : la part livraison est montée à 55 % du CA, et les commissions pèsent. C'est là qu'il faut agir — remonter le prix sur l'appli — pas sur la matière, qui est presque bonne.",
 };
