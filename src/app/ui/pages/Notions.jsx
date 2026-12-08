@@ -169,7 +169,7 @@ export default function Notions() {
         <>
           <Card style={{ marginBottom: 16, background: "var(--surface2)" }}>
             <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: "var(--muted)" }}>
-              Savoir faire une belle pizza ne suffit pas à en vivre. Ces quatre notions sont celles qu'on utilise pour <b style={{ color: "var(--text)" }}>construire une carte qui tient</b> : ce que coûte une pizza, ce que le client dépense, comment étaler ses prix, et quels produits garder.
+              Savoir faire une belle pizza ne suffit pas à en vivre. Ces onze notions couvrent deux choses : <b style={{ color: "var(--text)" }}>tenir une carte qui rapporte</b> (coût, ticket moyen, prix, produits à garder) et <b style={{ color: "var(--text)" }}>piloter l'affaire</b> (ratios, compte de résultat, seuil, trésorerie, financement, tableau de bord).
             </p>
           </Card>
           <FicheNav list={GESTION} sel={selG} setSel={setSelG} />
