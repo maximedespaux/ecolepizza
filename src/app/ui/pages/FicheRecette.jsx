@@ -1431,7 +1431,16 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
       <span className="fe-panel-eyebrow">Réalisation · {r.type}</span>
       <div className="fe-panel-kpi">
         <span className="fe-panel-lbl">Prix conseillé HT</span>
-        <span className="fe-panel-big"><b className="chiffres">{euroFixe(cf.prix)}</b><span>/ pizza</span></span>
+        <div className="fe-prix-ht">
+          <span className="fe-panel-big"><b className="chiffres">{euroFixe(cf.prix)}</b><span>/ pizza</span></span>
+          {/* Le prix de vente TTC aux deux taux de TVA de la restauration. C'est un OU, jamais
+              une somme : une pizza est taxée à 5,5 % (à emporter) OU à 10 % (sur place) ; chaque
+              montant est le prix complet à ce seul taux (× 1,055 ou × 1,10 du même HT). */}
+          <div className="fe-ttc" aria-label="Prix de vente TTC selon le taux de TVA">
+            <div><span>TTC 5,5 %</span><b className="chiffres">{euroFixe(cf.prix * 1.055)}</b></div>
+            <div><span>TTC 10 %</span><b className="chiffres">{euroFixe(cf.prix * 1.1)}</b></div>
+          </div>
+        </div>
       </div>
       <label className="fe-marge">
         <span className="fe-marge-t">Objectif coût matière <b className="chiffres">{num(r.target_pct)}&nbsp;%</b></span>

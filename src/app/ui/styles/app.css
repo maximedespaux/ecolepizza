@@ -6916,6 +6916,13 @@ button.fe-lock:hover{background:var(--hover);color:var(--text)}
 .fe-panel-big{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px}
 .fe-panel-big b{font:700 46px/1 var(--font-d);letter-spacing:-.01em;color:#fff}
 .fe-panel-big span{font-size:14.5px;font-weight:600;color:rgba(255,255,255,.75)}
+/* Le prix HT (grand chiffre) et, À CÔTÉ, les deux prix TTC de référence (5,5 % / 10 %).
+   Panneau TOUJOURS sombre (couleurs littérales, pas de var de thème — cf. CLAUDE.md §2.4). */
+.fe-prix-ht{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px 24px}
+.fe-ttc{display:flex;gap:20px}
+.fe-ttc>div{display:flex;flex-direction:column;gap:2px}
+.fe-ttc>div>span{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+.fe-ttc>div>b{font:700 20px/1 var(--font-d);color:rgba(255,255,255,.92)}
 .fe-panel-sub{font-size:13px;line-height:1.4;color:rgba(255,255,255,.75)}
 .fe-marge{display:flex;flex-direction:column;gap:8px}
 .fe-marge-t{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:rgba(255,255,255,.8)}
