@@ -26,9 +26,10 @@ import { resumeFiche, RAYONS, KIND_MODE, MODE_KIND } from "../lib/rayonsFiches.j
  * du téléphone — le geste le plus naturel pour « revenir aux trois choix » — quittait la page
  * entière. L'éditeur, lui, reste un état : y entrer n'ajoute rien à l'historique, comme avant.
  *
- * TOUTE FICHE EST PARTAGÉE à la communauté (décidé le 2026-10-13) : il n'y a plus de choix côté
- * auteur, donc plus de bouton « Partager » ni « Retirer » ici. La pastille « Partagée » le rappelle.
- * (La modération peut encore retirer une fiche du fil depuis la Communauté — `unshareRecipe`.)
+ * PARTAGE OPT-IN (rétabli le 2026-12-09) : enregistrer ≠ publier. Une fiche naît PRIVÉE ; c'est
+ * l'auteur qui la met sur la communauté, depuis l'ÉDITEUR (bascule « Partager » / « Retirer »). Ici
+ * on ne fait qu'AFFICHER l'état : pastille « Partagée » (verte) ou « Privée » (cadenas), par fiche.
+ * (La modération, elle, ne dépublie pas : elle SUPPRIME la fiche depuis la Communauté.)
  */
 const KIND_LABEL = { PATE: "Empâtement", PREPARATION: "Préparation", RECETTE: "Réalisation" };
 // Même pastille que l'éditeur : chaque type a sa couleur (elles étaient toutes du même beige).

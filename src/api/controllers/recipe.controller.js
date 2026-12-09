@@ -1,10 +1,11 @@
 // Espace « fiches techniques » (recettes) des stagiaires + catalogue d'ingrédients.
-// TOUTE FICHE EST PARTAGÉE À LA COMMUNAUTÉ (décidé par l'école le 2026-10-13) : il n'y a plus de
-// choix « privée/partagée » côté auteur. `createRecipe` force donc `visibility = 'SHARED'`, et
-// `updateRecipe` NE TOUCHE PLUS à la visibilité (il la préserve) — ainsi une fiche RETIRÉE par la
-// modération (`unshareRecipe`, repasse en PRIVÉE) ne se republie pas d'elle-même au prochain
-// enregistrement de l'auteur. Les fiches déjà en base restent en l'état (une migration FACULTATIVE,
-// la 206, publie celles encore privées si l'école le veut).
+// PARTAGE OPT-IN (rétabli le 2026-12-09) : ENREGISTRER ≠ PUBLIER. `createRecipe` crée une fiche
+// PRIVÉE ; l'auteur la met sur la Communauté par un geste explicite (`setRecipeShared`, bouton
+// « Partager » de l'éditeur) et peut l'en retirer. `updateRecipe` NE TOUCHE PLUS à la visibilité
+// (il la préserve) — un enregistrement ne republie ni ne dépublie rien. La MODÉRATION, elle, ne
+// dépublie pas : elle SUPPRIME la fiche (`deleteRecipe`, décidé le 2026-10-14). Les fiches DÉJÀ
+// partagées sous l'ancien régime (migration 206, « tout partagé ») restent partagées — leur auteur
+// peut les retirer une à une. Aucune migration : la colonne `visibility` existe depuis toujours.
 const crypto = require('crypto');
 const db = require('../config/database.js');
 const { enrichirAuteurs, CADRE_PERSONNEL } = require('../lib/auteurs.js');
@@ -477,8 +478,9 @@ function normRecipe(b) {
         yield_qty: (b.yield_qty != null && b.yield_qty !== '') ? Math.max(0, Number(b.yield_qty) || 0) : null,
         yield_unit: b.yield_unit ? String(b.yield_unit).slice(0, 20) : null,
         dough_params: (b.dough_params && typeof b.dough_params === 'object') ? JSON.stringify(prixPateLus(b.dough_params)) : null,
-        // Plus de `visibility` ici : la création force 'SHARED', la modification ne la touche pas.
-        // Un `visibility` envoyé par un ancien client est donc ignoré (il n'y a plus de choix).
+        // Pas de `visibility` ici : la création crée PRIVÉE, et la modification ne la touche pas (le
+        // partage passe par `setRecipeShared`). Un `visibility` envoyé par le client est donc ignoré,
+        // à la création comme à la mise à jour — publier/retirer est un geste à part.
     };
 }
 async function saveIngredients(conn, recipeId, ingredients) {
@@ -532,10 +534,13 @@ const createRecipe = async (req, res) => {
         const r = normRecipe(req.body || {});
         if (r.dough_params && r.dough_params.length > DP_MAX) return res.status(422).json({ message: PARAMS_TROP_LONGS });
         const id = crypto.randomUUID();
-        // Toute fiche naît PARTAGÉE (plus de choix côté auteur) : 'SHARED' en dur, pas de valeur client.
+        // Enregistrer ≠ publier (décidé le 2026-12-09) : une fiche NAÎT PRIVÉE. C'est l'auteur qui la
+        // met ensuite sur la Communauté par un geste EXPLICITE (`setRecipeShared`, bouton « Partager »
+        // de l'éditeur). On n'honore pas un `visibility` client ici — le partage n'est pas une valeur
+        // du formulaire. (Revient au modèle d'avant la 206 ; la colonne existe déjà, aucune migration.)
         await conn.query(
             `INSERT INTO recipe (id, organization_id, author_user_id, author_name, kind, name, type, description, servings, paton_g, flour_price, margin_pct, yield_qty, yield_unit, dough_params, visibility)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SHARED')`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PRIVATE')`,
             [id, req.user.organization_id, req.user.id, authorName(req.user), r.kind, r.name, r.type, r.description, r.servings, r.paton_g, r.flour_price, r.margin_pct, r.yield_qty, r.yield_unit, r.dough_params]
         );
         await saveIngredients(conn, id, (req.body || {}).ingredients);
@@ -615,10 +620,32 @@ const deleteRecipe = async (req, res) => {
     }
 };
 
-/* « Retirer du fil » (dépublier → privée) a été RETIRÉ le 2026-10-14 : la modération SUPPRIME
-   désormais la fiche (deleteRecipe, ci-dessus) plutôt que de la repasser en privée — décidé avec
-   l'école. L'ancienne route POST /recipes/:id/retirer et son jeton d'audit `recipe.unshare` n'ont
-   plus lieu d'être. */
+/* PARTAGE OPT-IN — rétabli le 2026-12-09 (enregistrer ≠ publier). Une fiche naît PRIVÉE
+   (createRecipe) ; par ce geste, l'AUTEUR la met sur la Communauté ou l'en retire. Réservé à
+   l'auteur de SA fiche — la MODÉRATION, elle, ne dépublie pas, elle SUPPRIME (deleteRecipe,
+   ci-dessus, décidé le 2026-10-14). Aucune migration : la colonne `visibility` existe déjà.
+   PATCH /api/recipes/:id/partage { partagee: bool } */
+const setRecipeShared = async (req, res) => {
+    try {
+        const conn = db.promise();
+        const orgId = req.user.organization_id;
+        const [[cur]] = await conn.query('SELECT author_user_id, organization_id, name FROM recipe WHERE id = ?', [req.params.id]);
+        if (!cur) return res.status(404).json({ message: 'Recette introuvable.' });
+        // SEUL l'auteur publie/retire SA fiche (dans son organisme). Un tiers — modération comprise —
+        // n'a pas à basculer la visibilité : la modération retire en SUPPRIMANT (deleteRecipe).
+        if (cur.author_user_id !== req.user.id || cur.organization_id !== orgId) {
+            return res.status(403).json({ message: 'Seul l\'auteur peut partager ou retirer sa fiche.' });
+        }
+        const partagee = !!(req.body && req.body.partagee);
+        const visibility = partagee ? 'SHARED' : 'PRIVATE';
+        await conn.query('UPDATE recipe SET visibility = ? WHERE id = ? AND organization_id = ?', [visibility, req.params.id, orgId]);
+        logAudit(req, partagee ? 'recipe.share' : 'recipe.unshare', 'Recipe', req.params.id, { libelle: cur.name });
+        res.json({ success: true, visibility });
+    } catch (err) {
+        console.error('Erreur partage recette :', err);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
 
 /** GET /api/recipes/author/:userId — profil public d'un auteur (même organisme, ayant partagé). */
 const authorProfile = async (req, res) => {
@@ -811,4 +838,4 @@ const markRecipeRead = async (req, res) => {
     }
 };
 
-module.exports = { markRecipeRead, searchCatalog, catalogFamilies, catalogBrands, listMine, listShared, listComponents, getRecipe, createRecipe, updateRecipe, deleteRecipe, authorProfile, toggleLike, addComment, updateComment, deleteComment };
+module.exports = { markRecipeRead, searchCatalog, catalogFamilies, catalogBrands, listMine, listShared, listComponents, getRecipe, createRecipe, updateRecipe, deleteRecipe, setRecipeShared, authorProfile, toggleLike, addComment, updateComment, deleteComment };

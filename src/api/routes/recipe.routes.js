@@ -1,7 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const { savePhoto, getPhoto, deletePhoto } = require('../controllers/photoFiche.controller.js');
-const { markRecipeRead, searchCatalog, catalogFamilies, catalogBrands, listMine, listShared, listComponents, getRecipe, createRecipe, updateRecipe, deleteRecipe, authorProfile, toggleLike, addComment, updateComment, deleteComment } = require('../controllers/recipe.controller.js');
+const { markRecipeRead, searchCatalog, catalogFamilies, catalogBrands, listMine, listShared, listComponents, getRecipe, createRecipe, updateRecipe, deleteRecipe, setRecipeShared, authorProfile, toggleLike, addComment, updateComment, deleteComment } = require('../controllers/recipe.controller.js');
 const { authenticateToken } = require('../middlewares/auth.middleware.js');
 
 const router = express.Router();
@@ -22,8 +22,11 @@ router.get('/:id', authenticateToken, getRecipe);
 router.post('/', authenticateToken, createRecipe);
 router.put('/:id', authenticateToken, updateRecipe);
 // Supprimer : l'auteur sa fiche, un membre qui MODÈRE celle d'un autre (elle part alors de partout,
-// y compris des fiches de l'auteur). L'ancien « retirer du fil » (dépublier) a été retiré le 2026-10-14.
+// y compris des fiches de l'auteur). La modération dépublie en SUPPRIMANT, pas en repassant en privé.
 router.delete('/:id', authenticateToken, deleteRecipe);
+// Partage OPT-IN (2026-12-09) : l'auteur met SA fiche sur la Communauté, ou l'en retire. Enregistrer
+// ne publie plus (createRecipe crée PRIVÉE) ; c'est ce geste, et lui seul, qui publie.
+router.patch('/:id/partage', authenticateToken, setRecipeShared);
 // La photo de la fiche (migration 191) : servie à qui peut ouvrir la fiche, posée par son auteur.
 router.get('/:id/photo', authenticateToken, getPhoto);
 router.put('/:id/photo', authenticateToken, photoUpload.single('photo'), savePhoto);
