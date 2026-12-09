@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import Card from "../components/Card.jsx";
 import { Icon } from "../components/Icon.jsx";
 import { euro, euroFixe, dateHeure } from "../lib/format.js";
-import { searchCatalog, getCatalogFamilies, getCatalogBrands, getComponents, getRecipe, createRecipe, updateRecipe, getMyFormations, getMercuriale, photoFicheUrl, envoyerPhotoFiche, retirerPhotoFiche } from "../api/apiClient.js";
+import { searchCatalog, getCatalogFamilies, getCatalogBrands, getComponents, getRecipe, createRecipe, updateRecipe, shareRecipe, getMyFormations, getMercuriale, photoFicheUrl, envoyerPhotoFiche, retirerPhotoFiche } from "../api/apiClient.js";
 import { num, W_BRACKETS, wBracket, maxTotalFor, PRESETS, NEEDS_LABEL, INDIRECT, INDIRECT_WMIN, NAPO_SPECS, napoSpecOf, DP_DEFAULT, gfmt, addPctOf, LEVURE_TYPES, recoLevure, yeastLabel, computeBuild, PRICE_DEFAULT } from "../lib/dough.js";
 import { reduireSiImage, PROFILS } from "../lib/image.js";
 import { perWeightUnit, unitShort } from "../lib/garnitures.js";
@@ -69,8 +69,9 @@ const YIELD_UNITS = ["g", "kg", "ml", "l", "piece"];
    commune s'applique — le coût au kg se calcule sur le poids des ingrédients. */
 const NEW = () => ({
   id: null, kind: "RECETTE", name: "", type: "Classique", description: "", servings: 6, paton_g: 250, flour_price: 1.2,
-  // Toute fiche est partagée à la communauté (plus de choix) : une nouvelle fiche naît donc « SHARED ».
-  visibility: "SHARED", target_pct: 30, yield_qty: "", yield_unit: "g", dough_params: { ...DP_DEFAULT },
+  // Enregistrer ≠ publier : une fiche NAÎT PRIVÉE. L'auteur la met sur la Communauté par le bouton
+  // « Partager » (appel à part, pas l'enregistrement) — d'où « PRIVATE » par défaut.
+  visibility: "PRIVATE", target_pct: 30, yield_qty: "", yield_unit: "g", dough_params: { ...DP_DEFAULT },
   allergens: [], // codes d'allergènes PROPRES (cochés à la main) ; les hérités se calculent à l'affichage
   ingredients: [], steps: [], cooking: { type: "", temp: "", energy: "", time: "" }, pate: "",
 });
@@ -115,7 +116,10 @@ const heure = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMin
 function signature(r) {
   return JSON.stringify([
     r.name || "", r.type || "", r.description || "", nbSig(r.servings), nbSig(r.paton_g), nbSig(r.flour_price),
-    nbSig(r.target_pct), nbSig(r.yield_qty), r.yield_unit || "", r.visibility || "PRIVATE",
+    nbSig(r.target_pct), nbSig(r.yield_qty), r.yield_unit || "",
+    // La visibilité n'entre PAS dans l'empreinte : elle se change par « Partager » (appel à part,
+    // persisté aussitôt), jamais par l'enregistrement — sinon un partage ferait croire à une
+    // modification non enregistrée, et l'enregistrement n'écrit de toute façon pas la visibilité.
     r.kind === "PATE" ? r.dough_params : null, r.steps || [], r.kind === "RECETTE" ? (r.cooking || {}) : null, r.pate || "",
     r.allergens || [], // cocher/décocher un allergène rend la fiche « modifiée »
     (r.ingredients || []).map((t) => [t.label || "", nbSig(t.qty), t.unit, nbSig(t.unit_price), t.product_id || null, t.component_recipe_id || null]),
@@ -1357,6 +1361,19 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
       setPhoto((p) => ({ ...p, v: d.photo_v || null, attente: null, apercu: poserApercu(null), erreur: "", indisponible: d.photo_disponible === false }));
     } catch { /* ignore */ }
   }
+  // « Partager » / « Retirer » : met la fiche sur la Communauté, ou l'en retire. Geste À PART de
+  // l'enregistrement (enregistrer ne publie plus), persisté aussitôt. Réservé à une fiche DÉJÀ
+  // enregistrée (il lui faut un identifiant). En cas d'échec, la barre d'erreur globale s'affiche.
+  async function partager() {
+    if (!r.id || busy) return;
+    const vise = r.visibility === "SHARED" ? "PRIVATE" : "SHARED";
+    setBusy(true);
+    try {
+      const res = await shareRecipe(r.id, vise === "SHARED");
+      setR((p) => ({ ...p, visibility: (res && res.visibility) || vise }));
+    } catch { /* silencieux : la barre d'erreur globale s'affiche */ }
+    finally { setBusy(false); }
+  }
   const shared = r.visibility === "SHARED";
 
   const nomExemple = isPate ? "Ex. Pâte napolitaine 24 h" : isPrep ? "Ex. Sauce tomate San Marzano" : "Ex. Margherita du chef";
@@ -1365,8 +1382,8 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
     : enregistre.session ? `Enregistrée à ${heure(enregistre.le)}`
     : enregistre.le ? `Enregistrée le ${dateHeure(enregistre.le)}` : "Enregistrée";
 
-  // Boutons du panneau : enregistrer, imprimer. Le partage n'est plus un choix — toute fiche est sur
-  // la communauté (le bandeau de pied l'indique), il n'y a donc plus de bouton « Partager ».
+  // Boutons du panneau : enregistrer, imprimer. Le PARTAGE à la Communauté est un choix de l'auteur
+  // (bascule « fe-vis » dans l'en-tête) : enregistrer une fiche ne la publie plus.
   const actions = (
     <div className="fe-actions">
       <button type="button" className="btn primary fe-save" onClick={() => persist()} disabled={busy}>
@@ -1621,7 +1638,13 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
             <input value={r.name} onChange={set("name")} maxLength={160} size={1} aria-label="Nom de la fiche" placeholder={nomExemple} />
             <Icon name="pencil" size={18} />
           </label>
-          <span className={"fe-vis" + (shared ? " on" : "")}><Icon name={shared ? "users" : "lock"} size={14} /> {shared ? "Partagée à la communauté" : "Privée"}</span>
+          {/* Bascule de partage : l'auteur met la fiche sur la Communauté, ou l'en retire. Désactivée
+              tant que la fiche n'est pas enregistrée (il lui faut un identifiant). */}
+          <button type="button" className={"fe-vis" + (shared ? " on" : "")} onClick={partager} disabled={!r.id || busy}
+            title={!r.id ? "Enregistrez la fiche pour pouvoir la partager" : shared ? "Retirer de la communauté (la rendre privée)" : "Partager sur la communauté"}>
+            <Icon name={shared ? "users" : "lock"} size={14} /> {shared ? "Partagée à la communauté" : "Privée"}
+            {r.id && <span className="fe-vis-act">{shared ? "Retirer" : "Partager"}</span>}
+          </button>
         </div>
       </header>
 

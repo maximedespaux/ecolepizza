@@ -1442,6 +1442,8 @@ export function retirerPhotoFiche(id) { return request(`/recipes/${id}/photo`, {
 export function createRecipe(payload) { return request("/recipes", { method: "POST", body: JSON.stringify(payload) }); }
 export function updateRecipe(id, payload) { return request(`/recipes/${id}`, { method: "PUT", body: JSON.stringify(payload) }); }
 export function deleteRecipe(id) { return request(`/recipes/${id}`, { method: "DELETE" }); }
+// Partage OPT-IN : l'auteur met sa fiche sur la Communauté (partagee=true) ou l'en retire (false).
+export function shareRecipe(id, partagee) { return request(`/recipes/${id}/partage`, { method: "PATCH", body: JSON.stringify({ partagee }) }); }
 
 // --- Documents ---
 export function getLearnerDocuments(learnerId) {

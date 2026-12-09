@@ -1,6 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
 import PageHead from "../components/PageHead.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import { Icon } from "../components/Icon.jsx";
@@ -20,7 +19,7 @@ import { cadrePorteDe, cadreClass, cadreStyle, cadreValeur, useCadreChoisi } fro
 import { UserContext } from "../context/UserContext.jsx";
 import { peutEcrire } from "../lib/nav.js";
 import { parseAvatar, pingCommunaute } from "../lib/gamification.js";
-import { photoFicheUrl, getSharedRecipes, getRecipe, createRecipe, getAuthorProfile, likeRecipe, addRecipeComment, updateRecipeComment, deleteRecipeComment, markCommunitySeen, markRecipeRead, getPosts, updatePost, deleteRecipe } from "../api/apiClient.js";
+import { photoFicheUrl, getSharedRecipes, getRecipe, getAuthorProfile, likeRecipe, addRecipeComment, updateRecipeComment, deleteRecipeComment, markCommunitySeen, markRecipeRead, getPosts, updatePost, deleteRecipe } from "../api/apiClient.js";
 import FicheRecette from "./FicheRecette.jsx";
 import { KIND_MODE } from "../lib/rayonsFiches.js";
 
@@ -101,11 +100,13 @@ function CommCard({ recipe: s, children }) {
  * en galerie de cartes. Chaque carte porte son type (pâte / préparation / recette),
  * son auteur, ses « j'aime » et ses commentaires. Un clic ouvre le détail en modale
  * (ingrédients, coût, prix conseillé, fil de commentaires). On peut aimer, commenter,
- * ou enregistrer une fiche dans ses propres fiches pour l'adapter.
+ * ou METTRE DE CÔTÉ (signet/wishlist). On ne recopie plus la fiche d'un autre (décidé le
+ * 2026-12-09) — on la consulte et on la met de côté.
  */
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-// Wishlist (« mettre de côté ») — distincte de « Enregistrer » (qui copie la fiche). Stockée en
-// localStorage en attendant un endpoint serveur (comme les likes) → à synchroniser plus tard.
+// Wishlist (« mettre de côté », le signet) — SEUL geste de mise de côté : la copie « Enregistrer »
+// a été retirée le 2026-12-09. Stockée en localStorage, en attendant un endpoint serveur (comme les
+// likes) → à synchroniser plus tard.
 const WISH_KEY = "impasto.wishlist";
 const readWish = () => { try { return new Set(JSON.parse(localStorage.getItem(WISH_KEY)) || []); } catch { return new Set(); } };
 const writeWish = (s) => { try { localStorage.setItem(WISH_KEY, JSON.stringify([...s])); } catch { /* ignore */ } };
@@ -399,7 +400,6 @@ export default function Communaute() {
   const [editFiche, setEditFiche] = useState(null); // { id, kind } — modération : corriger la fiche d'un autre dans l'éditeur
   const [deplie, setDeplie] = useState(false);      // bandeau : voir les annonces précédentes
   const toggleWish = (id) => setWish((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); writeWish(n); return n; });
-  const navigate = useNavigate();
 
   // Échap referme le détail. La modale de profil a le sien : ouverte par-dessus, elle capte
   // l'évènement en premier et l'arrête — Échap ne referme donc jamais les deux d'un coup.
@@ -549,17 +549,6 @@ export default function Communaute() {
     finally { setBusy(false); }
   }
 
-  async function copyToMine(d) {
-    setBusy(true);
-    try {
-      // La copie devient MA fiche. Toute fiche étant partagée (plus de visibilité au choix), le
-      // serveur la crée « SHARED » — inutile de passer `visibility`.
-      await createRecipe({ ...d, id: null, name: `${d.name} (copie)` });
-      navigate("/fiches-techniques");
-    } catch { /* ignore */ }
-    finally { setBusy(false); }
-  }
-
   /* LE FIL UNIQUE.
      Deux sources — les fiches partagées et les publications d'entraide — fusionnées en un seul
      flux. Chaque élément est étiqueté `_post` pour que le rendu sache quoi dessiner ; le tri
@@ -614,7 +603,7 @@ export default function Communaute() {
       <PageHead eyebrow={duBureau ? "Formation · communauté" : "Outils · communauté"} title="Communauté"
         lead={duBureau
           ? "Le fil des stagiaires : questions d'entraide, empâtements, préparations et réalisations. Vous pouvez y répondre, épingler ce qui compte, et publier une annonce de l'école."
-          : "Les fiches partagées par les autres stagiaires : empâtements, préparations et réalisations. Aime, commente, mets de côté (wishlist), ou enregistre-en une dans tes fiches pour l'adapter."} />
+          : "Les fiches partagées par les autres stagiaires : empâtements, préparations et réalisations. Aime, commente, et mets de côté (signet) celles qui t'inspirent."} />
 
       {/* LE BANDEAU DE L'ÉCOLE. Avant la barre d'outils, donc avant tout filtre : une annonce
           ne se cherche pas, elle s'impose. Il ne s'affiche que s'il a quelque chose à dire —
@@ -752,17 +741,14 @@ export default function Communaute() {
                         <Icon name="message-circle" size={13} /> {commentCount(s)}
                       </button>
                       <Commenters gens={s.commenters} total={s.commenters_total} cadreDe={cadreDe} onOpen={openProfile} />
+                      {/* Le seul geste sur une fiche d'autrui : la METTRE DE CÔTÉ (signet/wishlist,
+                          dans le navigateur). Plus de copie « Enregistrer dans mes fiches » — décidé
+                          le 2026-12-09 : on consulte et on met de côté, on ne recopie pas le travail
+                          d'un autre stagiaire. */}
                       <button className={"btn sm " + (wish.has(s.id) ? "primary" : "ghost") + " comm-save"} onClick={() => toggleWish(s.id)}
                         title={wish.has(s.id) ? "Retirer de ma wishlist" : "Mettre de côté (wishlist)"}>
                         <Icon name="bookmark" size={13} fill={wish.has(s.id) ? "currentColor" : "none"} />
                       </button>
-                      {/* « Enregistrer dans mes fiches » n'a de sens que pour un STAGIAIRE : il
-                          copie la fiche dans SES empâtements puis y navigue — des routes de
-                          l'espace stagiaire, que le bureau ne peut pas ouvrir. Le bouton menait
-                          donc à une redirection sèche, après avoir tout de même créé la copie. */}
-                      {!duBureau && (
-                        <button className="btn sm ghost" disabled={busy} onClick={() => copyToMine(s)} title="Enregistrer dans mes fiches"><Icon name="folder-check" size={14} /></button>
-                      )}
                     </div>
                   </CommCard>
                 );
@@ -922,9 +908,6 @@ export default function Communaute() {
                       <button className={"btn sm " + (wish.has(detail.id) ? "primary" : "ghost")} onClick={() => toggleWish(detail.id)} title={wish.has(detail.id) ? "Retirer de ma wishlist" : "Mettre de côté"}>
                         <Icon name="bookmark" size={14} fill={wish.has(detail.id) ? "currentColor" : "none"} /> {wish.has(detail.id) ? "Mise de côté" : "Wishlist"}
                       </button>
-                      {!duBureau && (
-                        <button className="btn sm primary comm-save" disabled={busy} onClick={() => copyToMine(detail)} title="Enregistrer dans mes fiches"><Icon name="folder-check" size={14} /> Enregistrer</button>
-                      )}
                       {/* MODÉRATION : supprimer la fiche d'un autre. Elle part de la communauté ET
                           des fiches de son auteur — c'est une suppression définitive (décidé le
                           2026-10-14). Jamais sur sa PROPRE fiche (on la supprime depuis « Mes fiches »). */}

@@ -6594,8 +6594,13 @@ label .requis {
 /* Le zoom iOS impose 16 px à TOUT champ sur écran tactile (règle `pointer:coarse`, plus haut) :
    le titre, plus grand, n'a pas à être ramené à 16 px pour autant. */
 @media(pointer:coarse){.fe .fe-nom input{font-size:var(--fe-nom-fs)!important}}
-.fe-vis{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;background:var(--surface3);color:var(--muted);font-size:12px;font-weight:700;white-space:nowrap}
+.fe-vis{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:0;border-radius:999px;background:var(--surface3);color:var(--muted);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;transition:filter .12s,background .12s}
 .fe-vis.on{background:var(--green-bg);color:var(--green)}
+.fe-vis:not(:disabled):hover{filter:brightness(.96)}
+.fe-vis:disabled{cursor:default;opacity:.75}
+.fe-vis:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+/* Le mot d'action (« Partager » / « Retirer ») : pastille discrète qui dit que la puce est cliquable. */
+.fe-vis-act{margin-left:2px;padding:1px 7px;border-radius:999px;background:var(--surface);color:inherit;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
 
 .fe-note{display:flex;align-items:flex-start;gap:10px;padding:10px 8px 10px 14px;border-radius:14px;background:var(--blue-bg);color:var(--text);font-size:13.5px;line-height:1.45}
 .fe-note > svg{flex:none;margin-top:2px;color:var(--blue)}

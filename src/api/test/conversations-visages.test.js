@@ -131,12 +131,12 @@ test('le cadre « École » tient au RÔLE, pas à une attribution du serveur', 
         'et declarer « École » possede, sinon l\'ecran le rejette a la lecture');
 });
 
-test('« Enregistrer dans mes fiches » ne s\'affiche pas pour le bureau', () => {
-    /* Le bouton copie la fiche dans SES empâtements puis y navigue — des routes de l'espace
-       stagiaire, que le bureau ne peut pas ouvrir. Il menait donc à une redirection sèche,
-       après avoir tout de même créé la copie. */
-    const boutons = [...srcPage.matchAll(/onClick=\{\(\) => copyToMine\(/g)].length;
-    assert.strictEqual(boutons, 2, 'les deux boutons « Enregistrer » attendus (carte + detail)');
-    const gardes = [...srcPage.matchAll(/\{!duBureau && \(/g)].length;
-    assert.strictEqual(gardes, boutons, 'chacun doit etre garde par `duBureau`');
+test('la Communauté ne copie plus une fiche — seul le signet (wishlist) reste', () => {
+    /* Le bouton « Enregistrer dans mes fiches » copiait la fiche d'un autre stagiaire dans SES
+       empâtements. RETIRÉ le 2026-12-09 (décidé par l'école) : on consulte une fiche partagée et
+       on la met de côté (wishlist), on ne recopie pas le travail d'un autre. Le partage, lui, est
+       devenu un geste de l'AUTEUR depuis l'éditeur (bouton « Partager », cf. fiche-partage-defaut). */
+    assert.doesNotMatch(srcPage, /copyToMine/, 'plus de copie « Enregistrer » dans la Communauté');
+    const signets = [...srcPage.matchAll(/onClick=\{\(\) => toggleWish\(/g)].length;
+    assert.ok(signets >= 2, 'le signet « mettre de côté » reste (carte + détail)');
 });

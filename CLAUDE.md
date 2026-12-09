@@ -119,7 +119,7 @@ esbuild src/app/ui/pages/X.jsx --loader:.jsx=jsx --jsx=automatic --bundle \
 
 ### 2.5 Tests
 `cd src/api && npm test` (node:test), **~11 s** (383 fichiers ; « ~0,4 s » datait des 373 tests). État de
-référence, **relevé le 2026-12-09** : **3001 tests — 2994 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
+référence, **relevé le 2026-12-09** : **3004 tests — 2997 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
 
 Ce compteur disait « 373 / 366 » jusqu'au 2026-09-16 : le même travers que le § 4 — un chiffre
 précis, donc crédible, et faux depuis des semaines. Un relevé périmé À LA BAISSE est le pire des
@@ -519,8 +519,21 @@ qu'aucune `company.user_id` ni `learner.user_id` ne référence (`NOT EXISTS`, p
 les comptes stagiaire. **À jouer pour débloquer un e-mail d'ancien représentant** (ex. réclamé pour mcdespaux@orange.fr).
 ⚠️ Son revert ne restaure rien (`DO 0`) : un compte effacé ne se recrée pas. Tests : `compte-entreprise-orphelin.test.js`.
 
-**206 est À JOUER mais FACULTATIVE** (`206_fiches_toutes_partagees.sql`, TOUTES les fiches techniques sur la
-communauté — décidé le 2026-10-13). L'école a tranché : une fiche technique n'a plus de choix « privée /
+**206 — SON CODE A ÉTÉ REVERSÉ le 2026-12-09 : retour au PARTAGE OPT-IN** (enregistrer ≠ publier, décidé par
+l'école). Une fiche NAÎT PRIVÉE (`createRecipe` insère `'PRIVATE'`), et c'est l'AUTEUR qui la met sur la
+communauté par un geste explicite — bouton « Partager » / « Retirer » de l'éditeur (bascule `fe-vis`,
+`setRecipeShared`, `PATCH /api/recipes/:id/partage`). `updateRecipe` ne touche toujours pas la visibilité (un
+enregistrement ne publie ni ne dépublie rien). La MODÉRATION, elle, ne dépublie pas : elle SUPPRIME la fiche
+(`deleteRecipe`, 2026-10-14). Dans la Communauté, la COPIE « Enregistrer dans mes fiches » (`copyToMine`) a été
+RETIRÉE le même jour : un stagiaire consulte et met de côté (le signet/wishlist en localStorage), il ne recopie
+plus le travail d'un autre. AUCUNE migration (la colonne `visibility` existe depuis toujours) ; les fiches DÉJÀ
+partagées sous l'ancien régime restent partagées, leur auteur peut les retirer une à une. Tests :
+`fiche-partage-defaut.test.js` (opt-in : création privée, partage/retrait réservé à l'auteur) ; la copie retirée
+est gelée par `conversations-visages.test.js`. **Le paragraphe ci-dessous décrit le régime SUPERSÉDÉ (« tout
+partagé », 2026-10-13) — gardé pour la migration de DONNÉES 206 elle-même**, qui reste à jouer SEULEMENT si
+l'école veut publier d'un coup les fiches encore privées.
+
+L'école a tranché : une fiche technique n'a plus de choix « privée /
 partagée », elle est TOUJOURS sur la communauté. Le CODE le fait désormais seul — `createRecipe` force
 `visibility = 'SHARED'`, `updateRecipe` ne touche plus la visibilité (il la préserve, pour qu'un retrait de
 modération ne se défasse pas au prochain enregistrement), et l'écran n'offre plus de bouton « Partager » /
