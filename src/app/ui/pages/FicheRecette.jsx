@@ -18,6 +18,24 @@ import FichePrint from "../components/FichePrint.jsx";
 import ChampMontant from "../components/ChampMontant.jsx";
 import { UserContext } from "../context/UserContext.jsx";
 
+/* Les ZONES de coût matière — la part du prix HT que pèse la matière — reprises telles quelles de
+   la jauge des Notions (components/Schemas.jsx · CoutGauge) : mêmes seuils (25 / 30 / 35 %) et
+   mêmes couleurs, pour que le curseur d'objectif « parle » la même langue que la jauge. `max` est
+   la borne HAUTE de la bande sur l'axe 0 → 100 %. */
+const ZONES_COUT = [
+  { max: 25, label: "confortable", couleur: "#7bb661" },
+  { max: 30, label: "dans la cible", couleur: "#5f9e3f" },
+  { max: 35, label: "vigilance", couleur: "#e0ac48" },
+  { max: 100, label: "ça mange la marge", couleur: "#dc3e37" },
+];
+/* Le dégradé posé en FOND du curseur (0 → 100 %) : une bande franche par zone, aux mêmes seuils.
+   Constant — les bornes ne bougent pas. */
+const RAIL_ZONES = `linear-gradient(90deg, ${ZONES_COUT
+  .map((z, i) => `${z.couleur} ${i ? ZONES_COUT[i - 1].max : 0}% ${z.max}%`)
+  .join(", ")})`;
+/* Dans quelle zone tombe un objectif donné — pour la nommer, colorée, sous le curseur. */
+const zoneCout = (pct) => ZONES_COUT.find((z) => pct < z.max) || ZONES_COUT[ZONES_COUT.length - 1];
+
 /**
  * Fiche technique — trois types composables (les mots de l'école) :
  *  • EMPÂTEMENT (PATE) : la pâte, calculée en pourcentage boulanger (calculateur intégré :
@@ -1444,8 +1462,8 @@ function FicheRecette({ mode = "realisation", openId = null, onExit = null, onOp
       </div>
       <label className="fe-marge">
         <span className="fe-marge-t">Objectif coût matière <b className="chiffres">{num(r.target_pct)}&nbsp;%</b></span>
-        <input type="range" min="15" max="40" step="1" value={num(r.target_pct)} onChange={set("target_pct")} aria-label="Objectif de coût matière, en pourcentage du prix HT" />
-        <span className="hint" style={{ display: "block", marginTop: 3 }}>Prix = coût ÷ objectif · cible <b>25-30 %</b> du prix HT.</span>
+        <input type="range" min="0" max="100" step="1" value={num(r.target_pct)} onChange={set("target_pct")} style={{ background: RAIL_ZONES }} aria-label="Objectif de coût matière, en pourcentage du prix HT" />
+        <span className="hint" style={{ display: "block", marginTop: 3 }}>Prix = coût ÷ objectif · cible <b>25-30 %</b> du prix HT · <b style={{ color: zoneCout(num(r.target_pct)).couleur }}>{zoneCout(num(r.target_pct)).label}</b>.</span>
       </label>
       <Repartition lignes={cf.lignes} />
       <div className="fe-rows">

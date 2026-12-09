@@ -59,6 +59,19 @@ test('une réalisation qui importe son empâtement ne recompte pas la pâte', as
     assert.ok(pres(c.prix, 2.125 / 0.30), 'le prix conseillé suit le coût juste');
 });
 
+test('un objectif de 0 % est respecté (borné à 1 %), pas ramené à la cible par le repli', async () => {
+    const { coutFiche } = await ecran();
+    // Le curseur d'objectif descend désormais à 0 %. `|| OBJECTIF_DEFAUT` traitait 0 (falsy) comme
+    // « absent » → prix calculé à 30 % en silence. 0 % est absurde (prix = coût ÷ 0, infini) : borné
+    // à 1 % (prix = coût × 100), jamais ramené à la cible.
+    const zero = coutFiche({ ...reine(), target_pct: 0 });
+    assert.ok(pres(zero.prix, 2.125 / 0.01), `à 0 % le prix vaut coût × 100, obtenu ${zero.prix}`);
+    assert.ok(!pres(zero.prix, 2.125 / 0.30), 'à 0 % le prix ne doit PAS retomber sur la cible 30 %');
+    // Objectif VRAIMENT absent (colonne 218 non jouée, fiche sans objectif) → repli 30 %.
+    const absent = coutFiche({ ...reine(), target_pct: null });
+    assert.ok(pres(absent.prix, 2.125 / 0.30), 'objectif absent → repli 30 %');
+});
+
 test('sans empâtement importé, la pâte estimée compte — une fois, en tête de la composition', async () => {
     const { coutFiche } = await ecran();
     const { computeBuild, DP_DEFAULT } = await pates();

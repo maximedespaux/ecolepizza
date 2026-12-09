@@ -843,7 +843,8 @@ export default function Communaute() {
                       const rl = dpv.real; if (!rl) return null;
                       const cm = (rl.emp ? computeBuild(rl.emp).costPerPaton : 0) + garnitureCost((rl.garn?.dough_params || {}).garn).total;
                       // Prix conseillé HT = coût ÷ objectif de coût matière (cf. lib/coutFiche.js), et non coût × (1 + marge).
-                      const objectif = Math.min(100, Math.max(1, num(detail.target_pct) || 30)) / 100;
+                      // Objectif absent → 30 % ; une valeur saisie est respectée, 0 compris (borné à 1 %, pas ramené à 30).
+                      const objectif = Math.min(100, Math.max(1, detail.target_pct == null ? 30 : num(detail.target_pct))) / 100;
                       const price = cm / objectif;
                       const axes = realisationAxes({ service: rl.service, doughType: rl.emp?.type, garn: (rl.garn?.dough_params || {}).garn });
                       const tone = { ok: "#7bb661", warn: "var(--orange)", bad: "var(--ember1)" };
@@ -883,7 +884,7 @@ export default function Communaute() {
 
                     {detail.kind === "RECETTE" && (detail.ingredients || []).length > 0 ? (
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 12 }}>
-                        <span className="hint">Coût {euro(c.per)} / pizza · objectif {num(detail.target_pct) || 30} %</span>
+                        <span className="hint">Coût {euro(c.per)} / pizza · objectif {detail.target_pct == null ? 30 : num(detail.target_pct)} %</span>
                         <b style={{ fontSize: 20, color: "var(--ember1)" }}>{euro(c.price)} <span style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>/ pizza</span></b>
                       </div>
                     ) : (detail.ingredients || []).length > 0 ? (

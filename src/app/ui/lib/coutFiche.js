@@ -142,7 +142,12 @@ export function coutFiche(r) {
     // une carte (la cible d'une pizzeria est 25 à 30 %). Le coût matière doit peser une PART donnée
     // du prix : à 30 %, 1,00 € de matière se vend 3,33 € HT. Même logique que lib/coutMatiere.js et
     // Notions & lexique. `target_pct` : migration 218 ; sans elle, repli sur OBJECTIF_DEFAUT.
-    const objectif = Math.min(100, Math.max(1, num(r.target_pct) || OBJECTIF_DEFAUT)) / 100;
+    // target_pct ABSENT (colonne 218 non jouée, ou fiche sans objectif) → repli OBJECTIF_DEFAUT.
+    // Mais une valeur SAISIE est respectée, 0 compris : `|| OBJECTIF_DEFAUT` ramenait 0 à 30 % en
+    // silence (0 est falsy) — or le curseur descend désormais à 0. 0 % est absurde (prix = coût ÷ 0,
+    // infini), donc borné à 1 % (prix = coût × 100), jamais ramené à la cible.
+    const pct = r.target_pct == null ? OBJECTIF_DEFAUT : num(r.target_pct);
+    const objectif = Math.min(100, Math.max(1, pct)) / 100;
     out.objectif = objectif;
     out.prix = total / objectif;
     out.marge = out.prix - total;
