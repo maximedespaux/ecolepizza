@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon.jsx";
 import { useParams, useNavigate } from "react-router-dom";
+import { useEditor, EditorContent } from "@tiptap/react";
+import { buildExtensions } from "../lib/editorConfig.js";
+import RichToolbar from "../components/RichToolbar.jsx";
 import { getEmargementTemplates, updateEmargementTemplate, getOrganisation, updateOrganisation, emargementPreviewPdfUrl } from "../api/apiClient.js";
 import PageHead from "../components/PageHead.jsx";
 import Card from "../components/Card.jsx";
@@ -27,7 +30,46 @@ export const EMARG_DEFAULTS = {
 const SLOT_ORDER = ["MATIN", "APRES_MIDI", "EXAMEN", "DISTANCIEL"];
 const SLOT_LABEL = { MATIN: "Matin", APRES_MIDI: "Après-midi", EXAMEN: "Examen", DISTANCIEL: "Distanciel" };
 
-// Éditeur de mise en page d'un modèle de feuille d'émargement (route /modeles/emargement/:id).
+// Le marqueur du bloc grille, à l'identique du serveur (lib/emargement.js). Inséré en TEXTE dans un
+// paragraphe isolé : le moteur le remplace par la grille de signatures (CLAUDE.md § 3).
+const MARQUEUR_GRILLE = "{#Emargement}";
+const aLaGrille = (html) => /\{#\s*Emargement\s*\}/i.test(html || "");
+
+// Puce de jeton telle que l'éditeur la sérialise (cf. TokenNode) : le moteur la résout au rendu.
+const pill = (key, label) => `<span data-token="${key}" data-label="${label || key}">${label || key}</span>`;
+
+/* Jetons offerts dans l'éditeur de feuille : EXACTEMENT les clés scalaires calculées par
+   contexteEmargement (lib/emargement.js) — plus {Logo}, injecté en image par le moteur. Un jeton
+   qui ne serait pas dans cette liste serait rendu vide. */
+const JETONS_EMARG = [
+  { group: "Formation", tokens: [["Titre", "Titre"], ["Formation", "Formation"], ["Code", "Code"], ["Dates", "Dates"], ["Semaine", "Semaine"], ["Durée", "Durée"], ["Horaires", "Horaires"], ["Lieu", "Lieu"]] },
+  { group: "Organisme", tokens: [["Logo", "Logo"], ["Organisme", "Organisme"], ["NDA", "N° déclaration"], ["Adresse organisme", "Adresse organisme"], ["Ville", "Ville"]] },
+  { group: "Divers", tokens: [["Date", "Date du jour"], ["Entreprise", "Entreprise"], ["Stagiaire", "Stagiaire"], ["Légende émargement", "Légende du cachet"], ["Mentions", "Mentions légales"]] },
+];
+
+const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/* Gabarit de départ pour « Éditer comme un document » : reconstitue une feuille proche de la mise en
+   page automatique à partir de la config en cours (titre, pied, mentions), avec les jetons dynamiques
+   en puces et le bloc grille. Point de DÉPART modifiable, pas une copie à l'octet de la feuille par défaut. */
+function gabaritDepuisConfig(cfg, org) {
+  const mentions = String(cfg.footer_mentions ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map(esc).join("<br>");
+  const faitLe = cfg.footer_left ? esc(cfg.footer_left) : `Fait à ${pill("Ville")}, le ${pill("Date")}`;
+  return [
+    cfg.show_logo && org && org.logo_image ? `<p>${pill("Logo")}</p>` : "",
+    `<h1>${esc(cfg.title || "Feuille d'émargement")}</h1>`,
+    `<p><strong>${pill("Formation")}</strong> ${pill("Code")}</p>`,
+    `<p>${pill("Dates")} · ${pill("Durée")} · ${pill("Lieu")}</p>`,
+    cfg.show_horaires ? `<p>Horaires : ${pill("Horaires")}</p>` : "",
+    cfg.header_note ? `<p>${esc(cfg.header_note)}</p>` : "",
+    `<p>${MARQUEUR_GRILLE}</p>`,
+    `<p>${faitLe}</p>`,
+    cfg.footer_caption ? `<p>${esc(cfg.footer_caption)}</p>` : "",
+    mentions ? `<p>${mentions}</p>` : "",
+  ].filter(Boolean).join("");
+}
+
+// Éditeur d'un modèle de feuille d'émargement (route /modeles/emargement/:id).
 export default function EmargementEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -38,6 +80,16 @@ export default function EmargementEditor() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [corpsActif, setCorpsActif] = useState(false); // la feuille est-elle « éditée comme un document » ?
+  const [, force] = useState(0);                       // re-rend à chaque frappe (aperçu + bouton grille)
+  const pret = useRef(false);                           // ignore l'onUpdate du setContent initial
+
+  const corps = useEditor({
+    extensions: buildExtensions(),
+    content: "",
+    editorProps: { attributes: { class: "doc-canvas" } },
+    onUpdate: () => { force((n) => n + 1); if (pret.current) setDirty(true); },
+  });
 
   useEffect(() => {
     getOrganisation().then((r) => {
@@ -46,26 +98,41 @@ export default function EmargementEditor() {
     }).catch(() => {});
     getEmargementTemplates().then((r) => {
       const t = (r.data || []).find((x) => x.id === id);
-      if (t) { setName(t.name); setCfg({ ...EMARG_DEFAULTS, ...(t.config || {}) }); }
-      else setStatus({ type: "error", message: "Modèle introuvable." });
+      if (t) {
+        setName(t.name);
+        const c = { ...EMARG_DEFAULTS, ...(t.config || {}) };
+        setCfg(c);
+        if (c.body_html && corps) { corps.commands.setContent(c.body_html); setCorpsActif(true); }
+      } else setStatus({ type: "error", message: "Modèle introuvable." });
+      pret.current = true;
       setLoaded(true);
     }).catch((e) => { setStatus({ type: "error", message: e.message }); setLoaded(true); });
-  }, [id]);
+  }, [id, corps]);
 
   const set = (k) => (e) => { setCfg((p) => ({ ...p, [k]: e.target.value })); setDirty(true); };
   const setChk = (k) => (e) => { setCfg((p) => ({ ...p, [k]: e.target.checked })); setDirty(true); };
   const toggleSlot = (s) => { setCfg((p) => ({ ...p, slots: SLOT_ORDER.filter((x) => x === s ? !p.slots.includes(s) : p.slots.includes(x)) })); setDirty(true); };
-  // Colonnes personnalisées.
   const addCol = () => { setCfg((p) => ({ ...p, extra_columns: [...(p.extra_columns || []), { label: "Colonne", text: "", side: "before", width_mm: 24 }] })); setDirty(true); };
   const setCol = (i, k, v) => { setCfg((p) => { const ec = [...(p.extra_columns || [])]; ec[i] = { ...ec[i], [k]: v }; return { ...p, extra_columns: ec }; }); setDirty(true); };
   const delCol = (i) => { setCfg((p) => ({ ...p, extra_columns: (p.extra_columns || []).filter((_, j) => j !== i) })); setDirty(true); };
 
+  const insererJeton = (key, label) => corps?.chain().focus().insertToken({ token: key, label }).run();
+  const insererGrille = () => corps?.chain().focus().insertContent(`<p>${MARQUEUR_GRILLE}</p>`).run();
+  const passerEnEdite = () => { if (corps) corps.commands.setContent(gabaritDepuisConfig(cfg, org)); setCorpsActif(true); setDirty(true); };
+  const revenirAutomatique = () => { setCorpsActif(false); setDirty(true); };
+
   async function save() {
     setSaving(true);
     try {
-      await updateEmargementTemplate(id, { name, config: cfg });
+      // Le corps n'est joint QUE si la feuille est éditée comme un document ; sinon on l'ôte pour
+      // revenir au repli strict (mise en page automatique). Le serveur borne sa taille (422).
+      const config = { ...cfg };
+      if (corpsActif) config.body_html = corps?.getHTML() || "";
+      else delete config.body_html;
+      await updateEmargementTemplate(id, { name, config });
+      setCfg(config);
       setDirty(false);
-      setStatus({ type: "success", message: "Mise en page enregistrée. Régénérez l'émargement d'une session pour l'appliquer." });
+      setStatus({ type: "success", message: "Modèle enregistré. Régénérez l'émargement d'une session pour l'appliquer." });
     } catch (e) { setStatus({ type: "error", message: e.message }); }
     finally { setSaving(false); }
   }
@@ -93,56 +160,121 @@ export default function EmargementEditor() {
     </label>
   );
 
+  // Config envoyée à l'aperçu : le corps vivant de l'éditeur quand la feuille est éditée, sinon aucun
+  // corps (le serveur rend alors la mise en page automatique).
+  const corpsHTML = corps?.getHTML() || "";
+  const cfgApercu = corpsActif ? { ...cfg, body_html: corpsHTML } : (() => { const c = { ...cfg }; delete c.body_html; return c; })();
+
   return (
     <>
       <PageHead eyebrow="Modèles" title={`Feuille d'émargement, ${name || "…"}`}
-        lead="Mise en page du modèle. Les colonnes s'adaptent au nombre de jours ; la feuille tient sur une page. L'aperçu est la feuille elle-même, rendue sur un exemple."
+        lead="Réglez la feuille, ou éditez-la comme un document (texte libre, jetons, logo où vous voulez) — la grille de signatures devient un bloc. L'aperçu est la feuille elle-même, rendue sur un exemple."
         actions={<button className="btn ghost" onClick={() => navigate("/modeles")}><Icon name="chevron-left" size={14} aria-hidden="true" /> Retour aux documents</button>} />
       <StatusMessage status={status} />
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(280px, 380px) 1fr", gap: 16, alignItems: "start" }}>
-        <Card title="Mise en page">
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(300px, 420px) 1fr", gap: 16, alignItems: "start" }}>
+        <Card title="Modèle">
           <div className="field"><label>Nom du modèle</label>
             <input className="inp" value={name} onChange={(e) => { setName(e.target.value); setDirty(true); }} /></div>
 
           <div className="field"><label>Orientation</label>
-            <select value={cfg.orientation} onChange={set("orientation")}>
-              <option value="landscape">Paysage</option>
-              <option value="portrait">Portrait</option>
-            </select></div>
-
-          <div className="field"><label>Titre</label>
-            <input className="inp" value={cfg.title} onChange={set("title")} placeholder="Feuille d'émargement" /></div>
-
-          <div className="field"><label>Couleur d'accent (titre + filet)</label>
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(cfg.accent) ? cfg.accent : "#c0392b"} onChange={set("accent")}
-                style={{ width: 46, height: 34, padding: 2, border: "1px solid var(--border-soft)", borderRadius: 8, cursor: "pointer" }} />
-              <span className="mono" style={{ fontSize: 12 }}>{cfg.accent}</span>
+            <div className="seg" role="group" aria-label="Orientation">
+              {[["landscape", "Paysage"], ["portrait", "Portrait"]].map(([v, lbl]) => (
+                <button key={v} type="button" className={"seg-btn" + (cfg.orientation === v ? " on" : "")}
+                  onClick={() => { setCfg((p) => ({ ...p, orientation: v })); setDirty(true); }}>{lbl}</button>
+              ))}
             </div></div>
+
+          {corpsActif ? (
+            <div className="field">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <label style={{ margin: 0 }}>Contenu de la feuille</label>
+                <button className="btn sm ghost" onClick={revenirAutomatique} title="Abandonner le contenu libre et revenir à la mise en page automatique">Mise en page automatique</button>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "6px 0 8px" }}>
+                <button className="btn sm" onClick={insererGrille} disabled={aLaGrille(corpsHTML)} title="Insère le bloc remplacé par la grille de signatures à la génération">
+                  <Icon name="table" size={14} aria-hidden="true" /> {aLaGrille(corpsHTML) ? "Grille insérée" : "Insérer la grille"}
+                </button>
+              </div>
+              <div style={{ border: "1px solid var(--border-soft)", borderRadius: 8, overflow: "hidden" }}>
+                <RichToolbar editor={corps} />
+                <EditorContent editor={corps} />
+              </div>
+              <span className="hint">Écrivez librement l'en-tête, les textes et le pied. Posez les jetons ci-dessous ; {MARQUEUR_GRILLE} est l'emplacement de la grille (ne le dupliquez pas).</span>
+
+              <div style={{ marginTop: 10 }}>
+                <label style={{ fontSize: 13, color: "var(--dim)" }}>Jetons</label>
+                {JETONS_EMARG.map((g) => (
+                  <div key={g.group} style={{ margin: "4px 0" }}>
+                    <div style={{ fontSize: 11, color: "var(--dim)", marginBottom: 2 }}>{g.group}</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {g.tokens.map(([key, label]) => (
+                        <button key={key} type="button" className="btn sm ghost" title={`Insérer {${key}}`}
+                          onClick={() => insererJeton(key, label)}>{label}</button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="field">
+                <button className="btn primary" onClick={passerEnEdite} disabled={!loaded}>
+                  <Icon name="edit" size={14} aria-hidden="true" /> Éditer comme un document
+                </button>
+                <span className="hint">Reprend la mise en page actuelle comme point de départ, puis vous la modifiez librement (textes, jetons, logo). La grille de signatures reste automatique.</span>
+              </div>
+
+              <div className="field"><label>Titre</label>
+                <input className="inp" value={cfg.title} onChange={set("title")} placeholder="Feuille d'émargement" /></div>
+
+              <div className="field"><label>Couleur d'accent (titre + filet)</label>
+                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(cfg.accent) ? cfg.accent : "#c0392b"} onChange={set("accent")}
+                    style={{ width: 46, height: 34, padding: 2, border: "1px solid var(--border-soft)", borderRadius: 8, cursor: "pointer" }} />
+                  <span className="mono" style={{ fontSize: 12 }}>{cfg.accent}</span>
+                </div></div>
+
+              <div className="field"><label>En-tête</label>
+                <div style={{ display: "grid", gap: 8 }}>
+                  <Toggle k="show_logo" label="Afficher le logo dans l'en-tête" />
+                  <Toggle k="show_duration" label="Afficher la durée (jours · heures)" />
+                  <Toggle k="show_horaires" label="Horaires en toutes lettres, quand les colonnes ne les portent pas" />
+                  <Toggle k="show_lieu" label="Afficher le lieu de la session" />
+                </div></div>
+
+              <div className="field"><label>Note d'en-tête (optionnel)</label>
+                <textarea className="inp" rows={2} value={cfg.header_note} onChange={set("header_note")}
+                  placeholder="Ligne libre ajoutée sous les infos (ex. mention de financement)…" /></div>
+
+              <div className="field"><label>Pied de page, mention gauche (optionnel)</label>
+                <input className="inp" value={cfg.footer_left} onChange={set("footer_left")}
+                  placeholder="Par défaut : « Fait à {ville}, le {date} »" /></div>
+
+              <div className="field"><label>Pied de page, légende du cachet</label>
+                <input className="inp" value={cfg.footer_caption} onChange={set("footer_caption")}
+                  placeholder="Signature et cachet de l'organisme de formation" /></div>
+
+              <div className="field"><label>Pied de page, mentions légales</label>
+                <textarea className="inp" rows={4} value={cfg.footer_mentions ?? ""} onChange={set("footer_mentions")}
+                  placeholder="Une ligne par ligne. Videz le champ pour n'afficher aucune mention." />
+                <span className="hint">Lignes centrées tout en bas de la feuille (coordonnées, SIRET, NAF, NDA…), une ligne de texte par ligne. Laissez le champ vide pour masquer ce pied.</span></div>
+            </>
+          )}
 
           <div className="field"><label>Logo de l'organisme</label>
-            <div style={{ display: "grid", gap: 8 }}>
-              <Toggle k="show_logo" label="Afficher le logo dans l'en-tête" />
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                {org.logo_image ? <img src={org.logo_image} alt="logo" style={{ height: 34, maxWidth: 120, objectFit: "contain", border: "1px solid var(--border-soft)", borderRadius: 6, padding: 2 }} /> : <span className="sub" style={{ fontSize: 12 }}>Aucun logo</span>}
-                <label className="btn sm ghost" style={{ cursor: "pointer" }}>
-                  {org.logo_image ? "Remplacer" : "Ajouter"} <input type="file" accept="image/*" onChange={onLogo} style={{ display: "none" }} />
-                </label>
-                {org.logo_image ? <button className="btn sm ghost" onClick={removeLogo}>Retirer</button> : null}
-              </div>
-            </div></div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {org.logo_image ? <img src={org.logo_image} alt="logo" style={{ height: 34, maxWidth: 120, objectFit: "contain", border: "1px solid var(--border-soft)", borderRadius: 6, padding: 2 }} /> : <span className="sub" style={{ fontSize: 12 }}>Aucun logo</span>}
+              <label className="btn sm ghost" style={{ cursor: "pointer" }}>
+                {org.logo_image ? "Remplacer" : "Ajouter"} <input type="file" accept="image/*" onChange={onLogo} style={{ display: "none" }} />
+              </label>
+              {org.logo_image ? <button className="btn sm ghost" onClick={removeLogo}>Retirer</button> : null}
+            </div>
+            <span className="hint">{corpsActif ? "Posez-le où vous voulez avec le jeton Logo." : "Affiché dans l'en-tête si « Afficher le logo » est coché."}</span></div>
 
-          <div className="field"><label>En-tête</label>
-            <div style={{ display: "grid", gap: 8 }}>
-              <Toggle k="show_duration" label="Afficher la durée (jours · heures)" />
-              <Toggle k="show_horaires" label="Horaires en toutes lettres, quand les colonnes ne les portent pas" />
-              <Toggle k="show_lieu" label="Afficher le lieu de la session" />
-            </div></div>
-
-          <div className="field"><label>Note d'en-tête (optionnel)</label>
-            <textarea className="inp" rows={2} value={cfg.header_note} onChange={set("header_note")}
-              placeholder="Ligne libre ajoutée sous les infos (ex. mention de financement)…" /></div>
+          <hr style={{ border: 0, borderTop: "1px solid var(--border-soft)", margin: "14px 0" }} />
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Options de la grille</div>
 
           <div className="field"><label>Colonnes (demi-journées)</label>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -190,32 +322,23 @@ export default function EmargementEditor() {
                 onChange={(e) => { setCfg((p) => ({ ...p, margin_mm: parseInt(e.target.value, 10) })); setDirty(true); }} style={{ width: "100%" }} /></div>
           </div>
 
-          <div className="field"><label>Pied de page, mention gauche (optionnel)</label>
-            <input className="inp" value={cfg.footer_left} onChange={set("footer_left")}
-              placeholder="Par défaut : « Fait à {ville}, le {date} »" /></div>
-
-          <div className="field"><label>Pied de page, légende du cachet</label>
-            <input className="inp" value={cfg.footer_caption} onChange={set("footer_caption")}
-              placeholder="Signature et cachet de l'organisme de formation" /></div>
-
-          <div className="field"><label>Pied de page, mentions légales</label>
-            <textarea className="inp" rows={4} value={cfg.footer_mentions ?? ""} onChange={set("footer_mentions")}
-              placeholder="Une ligne par ligne. Videz le champ pour n'afficher aucune mention." />
-            <span className="hint">Lignes centrées tout en bas de la feuille (coordonnées, SIRET, NAF, NDA…), une ligne de texte par ligne. Laissez le champ vide pour masquer ce pied.</span></div>
-
           <div className="field">
             <Toggle k="show_stamp" label="Intégrer la signature/cachet enregistré(e) de l'organisme" />
           </div>
 
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
             <button className="btn primary" onClick={save} disabled={saving || !dirty || !loaded}>{saving ? "…" : "Enregistrer"}</button>
-            <button className="btn ghost" onClick={() => { setCfg((p) => ({ ...EMARG_DEFAULTS, slots: [...EMARG_DEFAULTS.slots], title: p.title })); setDirty(true); }} disabled={saving}>Réinitialiser la mise en page</button>
+            <button className="btn ghost" onClick={() => { setCfg((p) => ({ ...EMARG_DEFAULTS, slots: [...EMARG_DEFAULTS.slots], title: p.title })); setDirty(true); }} disabled={saving}>Réinitialiser les options</button>
           </div>
         </Card>
 
-        <Card title="Aperçu">
-          <ApercuPdf cfg={cfg} />
-        </Card>
+        {/* L'aperçu reste collé en haut pendant qu'on fait défiler la longue colonne de gauche
+            (mêmes repères que le panier de la boutique : top 63 sous la barre, défilement propre). */}
+        <div style={{ position: "sticky", top: 63, maxHeight: "calc(100vh - 79px)", overflowY: "auto" }}>
+          <Card title="Aperçu">
+            <ApercuPdf cfg={cfgApercu} />
+          </Card>
+        </div>
       </div>
     </>
   );
