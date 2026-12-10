@@ -984,8 +984,9 @@ function EquivalencesPanel({ onStatus }) {
   return (
     <Card title={`Équivalences (${equivalences.length})`}>
       <p className="hint" style={{ marginTop: 0 }}>
-        Regroupez des documents <b>alternatifs</b> (« OU ») : à un même point, un dossier n'en reçoit qu'un, choisi selon la <b>condition</b>
-        propre de chaque document (Financement, RS, Hygiène…). Les documents d'une équivalence doivent avoir des conditions différentes.
+        Regroupez des documents — ou des <b>feuilles d'émargement</b> — <b>alternatifs</b> (« OU ») : à un même point, un dossier n'en reçoit
+        qu'un, choisi selon la <b>condition</b> propre de chaque variante (Financement, RS, Hygiène…). Les variantes d'un groupe doivent avoir
+        des conditions différentes, et on ne mélange pas un document avec une feuille.
       </p>
 
       {equivalences.length > 0 && (
@@ -1013,6 +1014,7 @@ function EquivalencesPanel({ onStatus }) {
           {docs.length === 0 ? <span className="hint">Aucun document.</span> : docs.map((d) => (
             <label key={d.slug} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, border: "1px solid var(--border-soft)", borderRadius: 8, padding: "5px 9px", cursor: "pointer" }}>
               <input type="checkbox" checked={picked.includes(d.slug)} onChange={() => toggle(d.slug)} /> {d.label}
+              {d.kind === "emargement" && <Badge tone="a">Émargement</Badge>}
             </label>
           ))}
         </div>
