@@ -549,12 +549,8 @@ function condFromValue(v) {
 }
 
 function groupMilestones(steps, eqMap) {
-  // Clé d'un pas dans la carte d'équivalences : une FEUILLE D'ÉMARGEMENT vit sous `emarg:<slug>`
-  // (comme côté serveur, `cleEquivalence`) — jamais fusionnée avec un document de même slug. Sans
-  // ce préfixe, un « OU » de feuilles (membres `emarg:…`) ne se stackait pas : deux cartes séparées.
-  const cleEq = (s) => (s.doc_type === "EMARGEMENT" ? `emarg:${s.slug}` : s.slug);
   const groupOf = (s) => {
-    if (eqMap && eqMap.get(cleEq(s))) return eqMap.get(cleEq(s)).group; // documents ET feuilles d'émargement
+    if (eqMap && eqMap.get(s.slug)) return eqMap.get(s.slug).group; // documents : équivalences d'organisme
     // Les pièces ne se groupent plus : une pièce = une étape, exigée. Cf. lib/groupesPieces.js.
     return null;
   };
