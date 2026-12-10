@@ -97,3 +97,12 @@ test('contrat de source : le catalogue des équivalences propose les feuilles d�
     assert.match(src, /emargement_template/, 'stepIndex doit charger les feuilles d’émargement');
     assert.match(src, /emarg:\$\{r\.slug\}/, 'les feuilles entrent dans l’index sous emarg:<slug>');
 });
+
+test('contrat de source (écran) : le parcours stacke un « OU » de feuilles (groupMilestones)', () => {
+    // groupMilestones vit dans un fichier JSX (non importable par node) : on gèle le préfixe par regex.
+    // Sans lui, deux feuilles d'une même équivalence (membres `emarg:…`) restaient deux cartes séparées.
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'ui', 'pages', 'Formations.jsx'), 'utf8');
+    assert.match(src, /doc_type === "EMARGEMENT"\s*\?\s*`emarg:\$\{s\.slug\}`/,
+        'groupMilestones doit namespacer une feuille sous emarg:<slug>, comme cleEquivalence côté serveur');
+    assert.match(src, /eqMap\.get\(cleEq\(s\)\)/, 'le groupe se lit via cleEq(s), pas le slug nu');
+});
