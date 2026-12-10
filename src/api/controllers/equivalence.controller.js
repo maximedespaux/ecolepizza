@@ -4,10 +4,40 @@ const { logAudit } = require('../lib/audit.js');
 const { loadEquivalences, validateMembers } = require('../lib/equivalence.js');
 const { loadOrgSteps } = require('./template.controller.js');
 
-// Index slug -> étape fusionnée (pour lire les conditions / libellés).
+// Index slug -> étape fusionnée (pour lire les conditions / libellés). Les FEUILLES D'ÉMARGEMENT
+// (table à part, `emargement_template`) y entrent aussi, sous leur PROPRE espace de noms
+// `emarg:<slug>` — jamais mélangées avec un document qui aurait le même slug (cf. le préfixe
+// `piece:`) —, pour qu'un « OU » puisse les proposer et que `validateMembers` lise leurs conditions.
 async function stepIndex(orgId) {
     const steps = await loadOrgSteps(orgId);
-    return new Map(steps.map((s) => [s.slug, s]));
+    const map = new Map(steps.map((s) => [s.slug, s]));
+    try {
+        const conn = db.promise();
+        let rows;
+        try {
+            [rows] = await conn.query(
+                'SELECT slug, name, applies_when, active FROM emargement_template WHERE organization_id = ? AND active = 1 ORDER BY sort_order, name',
+                [orgId]);
+        } catch (e) {
+            // `applies_when` peut manquer (migration non jouée) : on réessaie sans elle.
+            if (e && e.code === 'ER_BAD_FIELD_ERROR') {
+                [rows] = await conn.query(
+                    'SELECT slug, name, active FROM emargement_template WHERE organization_id = ? AND active = 1 ORDER BY sort_order, name',
+                    [orgId]);
+            } else { throw e; }
+        }
+        for (const r of rows || []) {
+            let aw = {};
+            try { aw = r.applies_when ? (typeof r.applies_when === 'string' ? JSON.parse(r.applies_when) : r.applies_when) : {}; } catch { aw = {}; }
+            map.set(`emarg:${r.slug}`, {
+                slug: `emarg:${r.slug}`, label: r.name, doc_type: 'EMARGEMENT',
+                applies_when: aw, active: !!r.active, kind: 'emargement',
+            });
+        }
+    } catch (e) {
+        if (!(e && e.code === 'ER_NO_SUCH_TABLE')) throw e; // table absente : pas de feuilles, pas d'erreur
+    }
+    return map;
 }
 
 /** GET /api/equivalences — équivalences (défauts + personnalisées) + documents disponibles. */
@@ -21,7 +51,7 @@ const listEquivalences = async (req, res) => {
         // Documents attribuables (modèles actifs) pour la création.
         const docs = [...bySlug.values()]
             .filter((s) => s.active)
-            .map((s) => ({ slug: s.slug, label: s.label, doc_type: s.doc_type }));
+            .map((s) => ({ slug: s.slug, label: s.label, doc_type: s.doc_type, kind: s.kind || 'document' }));
         // Enrichit chaque membre d'un libellé lisible.
         const enriched = equivalences.map((e) => ({
             ...e, memberLabels: e.members.map((m) => (bySlug.get(m)?.label || m)),

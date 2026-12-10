@@ -257,14 +257,19 @@ async function formationSteps(conn, orgId, program) {
  * DEUX sources de groupe, disjointes : les DOCUMENTS par équivalence d'organisme, les PIÈCES par
  * `program_step.or_group` (par formation) — d'où le préfixe `piece:` qui isole leurs espaces.
  */
+/* Clé d'un pas dans la carte d'équivalences « OU ». Une FEUILLE D'ÉMARGEMENT vit dans son propre
+   espace de noms (`emarg:`) — jamais fusionnée avec un document qui aurait le même slug, comme les
+   pièces le sont via `piece:`. Un document garde son slug nu (compat : rien ne change pour eux). */
+const cleEquivalence = (s) => (s.emargement ? `emarg:${s.slug}` : s.slug);
+
 function resoudreVariantes(active, ctx, conds, eq) {
     // Une étape « passe » si c'est un QCM ou si ses conditions correspondent au dossier.
     // `cond_type` = condition DE TYPE des pièces/remises (migration 209), en PLUS de celle par
     // formation (`applies_when`). Les deux doivent tenir. Absent (documents, QCM) → matchCustom rend true.
     const passes = (s) => s.quiz_id || (matchStep(s.applies_when, ctx) && matchCustom(s.applies_when, ctx, conds) && matchCustom(s.cond_type, ctx, conds));
     const groupOf = (s) => {
-        const e = eq && eq.get(s.slug);
-        if (e) return e.group; // équivalences d'organisme (documents)
+        const e = eq && eq.get(cleEquivalence(s));
+        if (e) return e.group; // équivalences d'organisme (documents ET feuilles d'émargement)
         // Pièces à fournir : choix « OU » PAR FORMATION porté par program_step.or_group. Espace de
         // noms distinct (préfixe) pour ne JAMAIS fusionner une pièce avec un groupe d'équivalence.
         if (s.doc_type === 'PIECE' && s.or_group) return `piece:${s.or_group}`;
@@ -336,7 +341,7 @@ function resoudreVariantesEntreprise(steps, ctx, conds, eq) {
         if (Array.isArray(a.conditions)) n += a.conditions.length;
         return n;
     };
-    const groupOf = (s) => { const e = eq && eq.get(s.slug); return e ? e.group : null; };
+    const groupOf = (s) => { const e = eq && eq.get(cleEquivalence(s)); return e ? e.group : null; };
     /* UN DOCUMENT de la section entreprise est une liste EXPLICITE : choisi à la main, il reste —
        SAUF s'il porte une CONDITION PERSO (Modèles → Conditions), qui doit alors FILTRER, exactement
        comme une PIÈCE / REMISE. Sans ça, un document « OPCO » (programme de formation) restait sur un

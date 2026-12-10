@@ -96,6 +96,15 @@ function validateMembers(members, stepsBySlug, ajoute = null) {
             ? `Il ne reste qu'un document valide dans ce groupe : ${retires.join(', ')} n'existe plus. Reconstituez le groupe avec au moins deux documents.`
             : 'Sélectionnez au moins deux documents.' };
     }
+    /* UN « OU » RESTE HOMOGÈNE : des documents entre eux, ou des feuilles d'émargement entre elles.
+       Le point d'accès EXEMPTE l'émargement (pointDeRupture) ; un groupe mixte ferait disparaître du
+       parcours soit le document, soit la feuille — `resoudreVariantes` ne retient qu'UNE variante par
+       dossier. On refuse donc le mélange, avant même le test des conditions. */
+    const familleDe = (slug) => (stepsBySlug.get(slug)?.kind === 'emargement' ? 'émargement' : 'document');
+    if (new Set(list.map(familleDe)).size > 1) {
+        return { ok: false, error:
+            "Un choix « OU » ne mélange pas un document et une feuille d'émargement : groupez des feuilles entre elles, ou des documents entre eux." };
+    }
     const parCondition = new Map();
     for (const slug of list) {
         const s = stepsBySlug.get(slug);
