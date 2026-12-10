@@ -118,8 +118,8 @@ esbuild src/app/ui/pages/X.jsx --loader:.jsx=jsx --jsx=automatic --bundle \
 ```
 
 ### 2.5 Tests
-`cd src/api && npm test` (node:test), **~11 s** (383 fichiers ; « ~0,4 s » datait des 373 tests). État de
-référence, **relevé le 2026-12-09** : **3004 tests — 2997 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
+`cd src/api && npm test` (node:test), **~11 s** (384 fichiers ; « ~0,4 s » datait des 373 tests). État de
+référence, **relevé le 2026-12-10** : **3010 tests — 3003 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
 
 Ce compteur disait « 373 / 366 » jusqu'au 2026-09-16 : le même travers que le § 4 — un chiffre
 précis, donc crédible, et faux depuis des semaines. Un relevé périmé À LA BAISSE est le pire des

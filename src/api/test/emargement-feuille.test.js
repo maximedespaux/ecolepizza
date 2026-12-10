@@ -341,7 +341,9 @@ test('LA FEUILLE : en-tête en deux colonnes, bandeau d\'informations, intertitr
 
 test('LIBREOFFICE : ce qui a été éprouvé sur la feuille, et qui ne se voit qu\'au rendu', () => {
     const src = lire('lib/emargement.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    const rendu = src.slice(src.indexOf('function renderEmargementHtml'), src.indexOf('function initiales'));
+    // Le HTML de la feuille est construit dans `contexteEmargement` (renderEmargementHtml n'en est
+    // plus que le court appelant, depuis le refactor « grille = bloc » du 2026-12-10).
+    const rendu = src.slice(src.indexOf('function contexteEmargement'), src.indexOf('function initiales'));
     // Un <th> met TOUT son contenu en gras : les plages et durées sortaient aussi grasses que « Matin ».
     assert.doesNotMatch(rendu, /<th\b/);
     // Un paragraphe d'espacement avant le pied faisait passer le pied ENTIER en page 2.

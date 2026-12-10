@@ -306,7 +306,16 @@ const lignesIntervenants = (parUtilisateur, ivSig) => Object.values(parUtilisate
  *   · `aujourdHui` : le jour de l'organisme — une case vide d'un jour CLOS s'imprime « Non signé »,
  *     elle ne reste plus une case blanche qu'on pourrait remplir après coup.
  */
-function renderEmargementHtml({ org, e, rows, participants = [], config, lieu = null, entreprise = null, dateFeuille = null, aujourdHui = null }) {
+/**
+ * LE CALCUL DE LA FEUILLE, FAIT UNE SEULE FOIS. Rend la grille de signatures (`grilleHtml` — le
+ * `<table>` dynamique : jours × demi-journées × participants), les jetons scalaires de l'en-tête et
+ * du pied (`jetons` : {Formation}, {Dates}, {Durée}, {Lieu}…) ET la feuille complète par défaut
+ * (`defautHtml`). Un seul calcul partagé : `renderEmargementHtml` sert `defautHtml`,
+ * `renderGrilleEmargement` sert `grilleHtml` (pour le futur bloc {#Émargement} d'un document
+ * éditable), et les deux ne peuvent donc jamais diverger (cf. CLAUDE.md § 3 : la requête des
+ * intervenants qui « vivait en double »).
+ */
+function contexteEmargement({ org, e, rows, participants = [], config, lieu = null, entreprise = null, dateFeuille = null, aujourdHui = null }) {
     const cfg = mergeEmargConfig(config);
     const dens = DENSITY[cfg.density] || DENSITY.normal;
     const slotSet = new Set(cfg.slots);
@@ -598,7 +607,14 @@ function renderEmargementHtml({ org, e, rows, participants = [], config, lieu = 
        · PAS de paragraphe d'espacement avant le pied : LibreOffice le garde avec le tableau qui suit,
          et le pied ENTIER passait en page 2 alors que la place restait. L'air vient des cellules. */
 
-    return `<!doctype html><html><head><meta charset="utf-8"><style>
+    // La grille de signatures, isolée : c'est elle que le bloc {#Émargement} insérera dans un
+    // document éditable. Son indentation reproduit à l'octet près celle du gabarit ci-dessous.
+    const grilleHtml = `<table border="0" cellspacing="0" cellpadding="${px(0.6)}" width="${px(tableW)}">
+            <thead>${theadHtml}</thead>
+            <tbody>${tbodyHtml}</tbody>
+        </table>`;
+
+    const defautHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
         @page{size:${pageSize};margin:${margin}mm}
         *{box-sizing:border-box}
         body{font-family:Arial,'Helvetica Neue',sans-serif;font-size:${dens.base}px;color:${T.encre};margin:0}
@@ -638,10 +654,7 @@ function renderEmargementHtml({ org, e, rows, participants = [], config, lieu = 
         </tr>${bandeauSuite ? `<tr><td colspan="${infos.length}" align="left">${bandeauSuite}</td></tr>` : ''}</table>
         <p style="margin:0;font-size:5px">&nbsp;</p>
 
-        <table border="0" cellspacing="0" cellpadding="${px(0.6)}" width="${px(tableW)}">
-            <thead>${theadHtml}</thead>
-            <tbody>${tbodyHtml}</tbody>
-        </table>
+        ${grilleHtml}
 
         <table width="${px(tableW)}" cellspacing="${px(1.2)}" cellpadding="${px(1.8)}" border="0"><tr>
             <td valign="top" align="left">
@@ -658,6 +671,40 @@ function renderEmargementHtml({ org, e, rows, participants = [], config, lieu = 
             <td class="mentions" align="center">${mentionLignes.map(esc).join('<br/>')}</td>
         </tr></table>` : ''}
     </body></html>`;
+
+    /* LES JETONS SCALAIRES de l'en-tête et du pied, pour une feuille éditée comme un document :
+       l'éditeur proposera {Formation}, {Dates}, {Durée}, {Lieu}… et le moteur générique les
+       remplira par CES valeurs. Texte BRUT (non échappé) : c'est `fillHtml` qui échappe au rendu. */
+    const jetons = {
+        Titre: cfg.title || '',
+        Formation: e.program_title || '',
+        Code: e.program_code || '',
+        Dates: `du ${frDate(e.start_date)} au ${frDate(e.end_date)}`,
+        Semaine: e.week ? `Semaine ${e.week}` : '',
+        'Durée': durText,
+        Lieu: lieuTexte || '',
+        Horaires: e.program_horaires ? String(e.program_horaires).replace(/\r?\n/g, ' · ') : '',
+        Organisme: (org && org.legal_name) || '',
+        NDA: (org && org.nda) || '',
+        'Adresse organisme': orgAddr || '',
+        Ville: (org && org.town) || '',
+        Date: dateFeuille ? frDate(dateFeuille) : today,
+        Entreprise: entreprise || '',
+        Stagiaire: (stagiaires[0] && stagiaires[0].name) || '',
+        'Légende émargement': legende,
+        Mentions: mentionLignes.join('\n'),
+    };
+    return { defautHtml, grilleHtml, jetons, cfg };
+}
+
+/** La feuille COMPLÈTE, mise en page par défaut (en-tête + grille + pied) — le rendu historique. */
+function renderEmargementHtml(args) {
+    return contexteEmargement(args).defautHtml;
+}
+
+/** La GRILLE de signatures seule (le `<table>`), pour l'insérer dans un document éditable. */
+function renderGrilleEmargement(args) {
+    return contexteEmargement(args).grilleHtml;
 }
 
 /**
@@ -1014,7 +1061,7 @@ async function cloreLaVeille({ conn, instant = new Date(), zone = FUSEAU, regene
 
 module.exports = {
     regenEmargement, buildEmargementDocHtml, DEFAULT_EMARG_CONFIG, mergeEmargConfig,
-    chargerFeuille, renderEmargementHtml, cloreLaVeille, feuilleExemple, initiales, dimensionsImage, ajuster,
+    chargerFeuille, renderEmargementHtml, renderGrilleEmargement, contexteEmargement, cloreLaVeille, feuilleExemple, initiales, dimensionsImage, ajuster,
     // Les demi-journées et la fenêtre de signature : UNE règle pour la feuille, les relances,
     // la signature du stagiaire et la création des feuilles.
     demiJourneesDuJour, ouverture, OUVERTURE_DEFAUT, horaireDuJour, fenetreSignature, calendrierSession,
