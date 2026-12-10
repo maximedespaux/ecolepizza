@@ -332,9 +332,13 @@ export default function EmargementEditor() {
           </div>
         </Card>
 
-        <Card title="Aperçu">
-          <ApercuPdf cfg={cfgApercu} />
-        </Card>
+        {/* L'aperçu reste collé en haut pendant qu'on fait défiler la longue colonne de gauche
+            (mêmes repères que le panier de la boutique : top 63 sous la barre, défilement propre). */}
+        <div style={{ position: "sticky", top: 63, maxHeight: "calc(100vh - 79px)", overflowY: "auto" }}>
+          <Card title="Aperçu">
+            <ApercuPdf cfg={cfgApercu} />
+          </Card>
+        </div>
       </div>
     </>
   );
