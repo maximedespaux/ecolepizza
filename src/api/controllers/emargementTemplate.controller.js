@@ -44,10 +44,19 @@ const listTemplates = async (req, res) => {
     }
 };
 
+/* Plafond du corps éditable (feuille « comme un document ») : ~200 Ko. Large pour du texte mis en
+   forme — la barre d'outils n'insère pas d'image, le logo passe par le jeton {Logo} —, mais borne un
+   corps pathologique (collage massif) qui gonflerait le JSON `config` stocké et relu à chaque rendu.
+   Refusé À L'ENREGISTREMENT (message clair), jamais tronqué : une feuille archivée doit se régénérer
+   depuis le HTML EXACT stocké (mergeEmargConfig ne coupe donc pas, cf. lib/emargement.js). */
+const MAX_BODY_HTML = 200000;
+const corpsTropGros = (config) => config && config.body_html != null && String(config.body_html).length > MAX_BODY_HTML;
+
 /** POST /api/emargement-templates — crée un modèle. Corps : { name, config? }. */
 const createTemplate = async (req, res) => {
     const name = String(req.body?.name || '').trim();
     if (!name) return res.status(422).json({ error: "Nom requis." });
+    if (corpsTropGros(req.body?.config)) return res.status(422).json({ error: "Feuille trop volumineuse : allégez le contenu (le logo se pose avec le jeton {Logo}, pas en image collée)." });
     try {
         const conn = db.promise();
         const orgId = req.user.organization_id;
@@ -85,6 +94,7 @@ const createTemplate = async (req, res) => {
 
 /** PUT /api/emargement-templates/:id — met à jour nom / config / actif. */
 const updateTemplate = async (req, res) => {
+    if (corpsTropGros(req.body?.config)) return res.status(422).json({ error: "Feuille trop volumineuse : allégez le contenu (le logo se pose avec le jeton {Logo}, pas en image collée)." });
     try {
         const sets = [];
         const vals = [];

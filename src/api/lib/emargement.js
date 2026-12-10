@@ -724,6 +724,7 @@ const PROSE_EDITEUR = `
    réécriraient sinon ses tableaux, ruinant ses styles calibrés pour LibreOffice (CLAUDE.md § 3). */
 const MARQUEUR_GRILLE = '{#Emargement}';
 const SENTINELLE_GRILLE = '\u0000EMARG\u0000';
+const SENTINELLE_LOGO = '\u0000LOGO\u0000';
 
 /* Remplace le marqueur de grille par la sentinelle. Un paragraphe qui ne contient QUE le marqueur
    (texte brut ou puce de l'éditeur) est remplacé EN ENTIER, pour que la grille (<table>) atterrisse
@@ -732,6 +733,16 @@ function injecterSentinelleEmargement(body) {
     let out = String(body || '');
     out = out.replace(/<p\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*(?:<span\b[^>]*>\s*)?\{#\s*Emargement\s*\}(?:\s*<\/span>)?(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, SENTINELLE_GRILLE);
     return out.split(MARQUEUR_GRILLE).join(SENTINELLE_GRILLE); // repli : marqueur restant hors paragraphe isolé
+}
+
+/* Le jeton {Logo} (puce de l'éditeur ou texte brut) → sentinelle, pour injecter APRÈS fillHtml une
+   balise <img> du logo de l'organisme : c'est du HTML que fillHtml échapperait, et la barre d'outils
+   de l'éditeur n'insère pas d'image — c'est donc le seul moyen de POSER le logo dans une feuille
+   éditée. htmlToPdf enveloppe ensuite un WebP dans un SVG pour LibreOffice (§ 3). */
+function remplacerMarqueurLogo(body) {
+    return String(body || '')
+        .replace(/<span\b[^>]*\bdata-token="Logo"[^>]*>[\s\S]*?<\/span>/gi, SENTINELLE_LOGO)
+        .split('{Logo}').join(SENTINELLE_LOGO);
 }
 
 /**
@@ -751,7 +762,10 @@ function renderEmargementHtml(args) {
     // modèle a perdu son bloc, on l'ajoute en fin de corps — jamais de feuille sans signatures.
     if (!new RegExp('\\{#\\s*Emargement\\s*\\}', 'i').test(corps)) corps += `<p>${MARQUEUR_GRILLE}</p>`;
     corps = injecterSentinelleEmargement(corps);
+    corps = remplacerMarqueurLogo(corps);                       // {Logo} mis de côté avant l'échappement
     corps = fillHtml(corps, { org: args.org || {} }, c.jetons); // jetons + tables/colonnes de l'organisme
+    const logo = (args.org && args.org.logo_image) || '';
+    corps = corps.split(SENTINELLE_LOGO).join(logo ? `<img src="${attr(logo)}" alt="" style="max-height:64px;max-width:220px"/>` : '');
     corps = corps.split(SENTINELLE_GRILLE).join(c.grilleHtml);  // la grille, intacte, à sa place
     return `<!doctype html><html><head><meta charset="utf-8"><style>${c.css}${PROSE_EDITEUR}</style></head><body><div class="doc-emarg">${corps}</div></body></html>`;
 }

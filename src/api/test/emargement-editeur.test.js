@@ -13,6 +13,8 @@
  */
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
 const { renderEmargementHtml, renderGrilleEmargement, contexteEmargement, feuilleExemple, injecterSentinelleEmargement, MARQUEUR_GRILLE } = require('../lib/emargement.js');
 
 const ORG = { legal_name: 'École Pizza', nda: '76650098965', address: '101 rue Alsace Lorraine', zip_code: '65300', town: 'LANNEMEZAN', signature_image: null, logo_image: null };
@@ -67,6 +69,15 @@ test('la coquille CSS de la feuille est réutilisée (classes de la grille prés
     assert.ok(paysage.includes('.doc-emarg'), 'la prose de l’éditeur doit être habillée (mais hors grille)');
 });
 
+test('{Logo} : rend le logo de l’organisme en <img> (puce ou texte), vide s’il n’y en a pas', () => {
+    const corps = `<p><span data-token="Logo" data-label="Logo">Logo</span> et {Logo}</p><p>${MARQUEUR_GRILLE}</p>`;
+    const avec = renderEmargementHtml(feuilleExemple({ org: { ...ORG, logo_image: 'data:image/png;base64,ABCD' }, config: { body_html: corps }, aujourdHui: JOUR }));
+    assert.ok((avec.match(/<img src="data:image\/png;base64,ABCD"/g) || []).length === 2, 'puce ET texte {Logo} deviennent une <img>');
+    assert.ok(!avec.includes('{Logo}') && !avec.includes('data-token="Logo"'), 'ni le marqueur ni la puce ne restent');
+    const sans = rendre({ body_html: corps }); // ORG n’a pas de logo (les data: restantes sont les signatures de la grille)
+    assert.ok(!sans.includes('{Logo}') && !sans.includes('data-token="Logo"') && !sans.includes('base64,ABCD'), 'sans logo : marqueur et puce consommés, aucune image de logo');
+});
+
 test('injecterSentinelleEmargement : un paragraphe-marqueur isolé est remplacé EN ENTIER', () => {
     const r = injecterSentinelleEmargement('<p>Intro</p><p>{#Emargement}</p><p>Fin</p>');
     assert.ok(r.includes('<p>Intro</p>') && r.includes('<p>Fin</p>'), 'les paragraphes voisins sont préservés');
@@ -84,4 +95,10 @@ test('injecterSentinelleEmargement : un span enrobant le marqueur est pris en co
     const r = injecterSentinelleEmargement(`<p><span data-token="bloc-emarg">${MARQUEUR_GRILLE}</span></p>`);
     assert.ok(!r.includes('{#Emargement}') && !r.includes('<p>'), 'le paragraphe est remplacé en entier');
     assert.ok(r.includes('\u0000'), 'une sentinelle prend sa place');
+});
+
+test('le contrôleur refuse À L’ENREGISTREMENT un corps démesuré (422), à la création ET à la mise à jour', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'controllers', 'emargementTemplate.controller.js'), 'utf8');
+    assert.ok(/MAX_BODY_HTML\s*=\s*\d+/.test(src), 'un plafond de taille est défini');
+    assert.ok((src.match(/corpsTropGros\(req\.body\?\.config\)/g) || []).length >= 2, 'le garde-fou est appelé des deux côtés (création + mise à jour)');
 });
