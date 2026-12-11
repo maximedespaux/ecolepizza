@@ -92,21 +92,33 @@ export default function EmargementEditor() {
   });
 
   useEffect(() => {
+    // `alive` neutralise le run PÉRIMÉ : le double montage de StrictMode (et une navigation qui
+    // change d'id) laisse une requête en vol dont le then() reviendrait APRÈS le démontage, pour
+    // écrire dans un éditeur qui n'est plus là — même garde que TemplateEditor. Sans elle, le then()
+    // périmé appelait `corps.commands.setContent(...)` sur un éditeur détruit : son commandManager est
+    // nul, donc `.commands` levait « Cannot read properties of null (reading 'commands') », capté en
+    // bandeau rouge, et `setCorpsActif(true)` n'étant jamais atteint, le corps édité (logo, en-tête)
+    // ne s'affichait pas.
+    let alive = true;
     getOrganisation().then((r) => {
+      if (!alive) return;
       const d = r.data || {};
       setOrg({ legal_name: d.legal_name || "Organisme de formation", town: d.town || "Ville", address: d.address || "", zip_code: d.zip_code || "", logo_image: d.logo_image || null });
     }).catch(() => {});
     getEmargementTemplates().then((r) => {
+      if (!alive) return;
       const t = (r.data || []).find((x) => x.id === id);
       if (t) {
         setName(t.name);
         const c = { ...EMARG_DEFAULTS, ...(t.config || {}) };
         setCfg(c);
-        if (c.body_html && corps) { corps.commands.setContent(c.body_html); setCorpsActif(true); }
+        // Jamais d'écriture dans un éditeur détruit (cf. ci-dessus) : on exige un éditeur VIVANT.
+        if (c.body_html && corps && !corps.isDestroyed) { corps.commands.setContent(c.body_html); setCorpsActif(true); }
       } else setStatus({ type: "error", message: "Modèle introuvable." });
       pret.current = true;
       setLoaded(true);
-    }).catch((e) => { setStatus({ type: "error", message: e.message }); setLoaded(true); });
+    }).catch((e) => { if (alive) { setStatus({ type: "error", message: e.message }); setLoaded(true); } });
+    return () => { alive = false; };
   }, [id, corps]);
 
   const set = (k) => (e) => { setCfg((p) => ({ ...p, [k]: e.target.value })); setDirty(true); };
@@ -118,7 +130,7 @@ export default function EmargementEditor() {
 
   const insererJeton = (key, label) => corps?.chain().focus().insertToken({ token: key, label }).run();
   const insererGrille = () => corps?.chain().focus().insertContent(`<p>${MARQUEUR_GRILLE}</p>`).run();
-  const passerEnEdite = () => { if (corps) corps.commands.setContent(gabaritDepuisConfig(cfg, org)); setCorpsActif(true); setDirty(true); };
+  const passerEnEdite = () => { if (corps && !corps.isDestroyed) corps.commands.setContent(gabaritDepuisConfig(cfg, org)); setCorpsActif(true); setDirty(true); };
   const revenirAutomatique = () => { setCorpsActif(false); setDirty(true); };
 
   async function save() {
