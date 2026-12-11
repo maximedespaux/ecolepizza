@@ -75,7 +75,7 @@ export default function EmargementEditor() {
   const navigate = useNavigate();
   const [cfg, setCfg] = useState(EMARG_DEFAULTS);
   const [name, setName] = useState("");
-  const [org, setOrg] = useState({ legal_name: "Organisme de formation", town: "Ville", address: "", zip_code: "", logo_image: null });
+  const [org, setOrg] = useState({ legal_name: "Organisme de formation", town: "Ville", address: "", zip_code: "", logo_image: null, signature_image: null });
   const [status, setStatus] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -103,7 +103,7 @@ export default function EmargementEditor() {
     getOrganisation().then((r) => {
       if (!alive) return;
       const d = r.data || {};
-      setOrg({ legal_name: d.legal_name || "Organisme de formation", town: d.town || "Ville", address: d.address || "", zip_code: d.zip_code || "", logo_image: d.logo_image || null });
+      setOrg({ legal_name: d.legal_name || "Organisme de formation", town: d.town || "Ville", address: d.address || "", zip_code: d.zip_code || "", logo_image: d.logo_image || null, signature_image: d.signature_image || null });
     }).catch(() => {});
     getEmargementTemplates().then((r) => {
       if (!alive) return;
@@ -348,7 +348,7 @@ export default function EmargementEditor() {
             (mêmes repères que le panier de la boutique : top 63 sous la barre, défilement propre). */}
         <div style={{ position: "sticky", top: 63, maxHeight: "calc(100vh - 79px)", overflowY: "auto" }}>
           <Card title="Aperçu">
-            <ApercuPdf cfg={cfgApercu} />
+            <ApercuPdf cfg={cfgApercu} signature={org.signature_image} />
           </Card>
         </div>
       </div>
@@ -363,7 +363,7 @@ export default function EmargementEditor() {
  * Rechargé une fraction de seconde après la dernière modification — un rendu PDF prend un instant,
  * pas un par touche frappée.
  */
-function ApercuPdf({ cfg }) {
+function ApercuPdf({ cfg, signature }) {
   const [url, setUrl] = useState(null);
   const [erreur, setErreur] = useState(null);
   const [charge, setCharge] = useState(false);
@@ -382,6 +382,12 @@ function ApercuPdf({ cfg }) {
     return () => { vivant = false; clearTimeout(minuteur); if (cree) URL.revokeObjectURL(cree); };
   }, [cle]);
   const portrait = cfg.orientation === "portrait";
+  // La signature de l'organisme est le cachet que le moteur appose sur le PDF ci-dessus : en pied si
+  // `show_stamp`, sur la ligne « Organisme » si `show_organization`. Réduit dans un coin du pied, il
+  // est illisible dans l'aperçu — on le montre donc ici en clair, et on dit s'il est enregistré et
+  // s'il sera bien apposé. L'image est servie déchiffrée par GET /organisation (comme le logo).
+  const cachetUtilise = !!(cfg.show_stamp || cfg.show_organization);
+  const cachetOu = [cfg.show_stamp && "en pied de feuille", cfg.show_organization && "sur la ligne « Organisme »"].filter(Boolean).join(" et ");
   return (
     <div>
       {erreur ? <p className="hint" style={{ color: "var(--danger, #c0392b)" }}>{erreur}</p> : null}
@@ -389,6 +395,23 @@ function ApercuPdf({ cfg }) {
         <iframe title="Aperçu de la feuille d'émargement" src={`${url}#toolbar=0&navpanes=0&view=FitH`}
           style={{ width: "100%", aspectRatio: portrait ? "210 / 297" : "297 / 210", border: "1px solid var(--border-soft)", borderRadius: 8, background: "#fff" }} />
       ) : !erreur ? <p className="hint">Préparation de l'aperçu…</p> : null}
+
+      {/* Le cachet de l'organisme, surfacé : on ne va pas le chercher à la loupe dans le pied du PDF. */}
+      <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", padding: 8, border: "1px solid var(--border-soft)", borderRadius: 8 }}>
+        {signature ? (
+          <img src={signature} alt="Signature et cachet de l'organisme"
+            style={{ height: 44, maxWidth: 120, objectFit: "contain", opacity: cachetUtilise ? 1 : 0.4, background: "#fff", border: "1px solid var(--border-soft)", borderRadius: 6, padding: 2 }} />
+        ) : null}
+        <div style={{ fontSize: 12, lineHeight: 1.4 }}>
+          <div style={{ fontWeight: 600 }}>Signature et cachet de l'organisme</div>
+          {signature
+            ? (cachetUtilise
+                ? <span style={{ color: "var(--dim)" }}>Apposé {cachetOu}.</span>
+                : <span style={{ color: "var(--dim)" }}>Enregistré, mais non apposé — activez « Intégrer la signature/cachet » ou « Ligne organisme ».</span>)
+            : <span style={{ color: "var(--dim)" }}>Aucune image enregistrée — à ajouter dans Réglages → Organisme{cachetUtilise ? " ; le cadre s'imprime vide" : ""}.</span>}
+        </div>
+      </div>
+
       <div style={{ marginTop: 8, fontSize: 11, color: "var(--dim)" }}>
         {charge ? "Mise à jour de l'aperçu… · " : ""}Exemple fictif · {portrait ? "portrait" : "paysage"} · marge {cfg.margin_mm} mm
       </div>
