@@ -43,7 +43,7 @@ const pill = (key, label) => `<span data-token="${key}" data-label="${label || k
    qui ne serait pas dans cette liste serait rendu vide. */
 const JETONS_EMARG = [
   { group: "Formation", tokens: [["Titre", "Titre"], ["Formation", "Formation"], ["Code", "Code"], ["Dates", "Dates"], ["Semaine", "Semaine"], ["Durée", "Durée"], ["Horaires", "Horaires"], ["Lieu", "Lieu"]] },
-  { group: "Organisme", tokens: [["Logo", "Logo"], ["Organisme", "Organisme"], ["NDA", "N° déclaration"], ["Adresse organisme", "Adresse organisme"], ["Ville", "Ville"]] },
+  { group: "Organisme", tokens: [["Logo", "Logo"], ["Cachet", "Cachet / signature"], ["Organisme", "Organisme"], ["NDA", "N° déclaration"], ["Adresse organisme", "Adresse organisme"], ["Ville", "Ville"]] },
   { group: "Divers", tokens: [["Date", "Date du jour"], ["Entreprise", "Entreprise"], ["Stagiaire", "Stagiaire"], ["Légende émargement", "Légende du cachet"], ["Mentions", "Mentions légales"]] },
 ];
 
@@ -64,6 +64,7 @@ function gabaritDepuisConfig(cfg, org) {
     cfg.header_note ? `<p>${esc(cfg.header_note)}</p>` : "",
     `<p>${MARQUEUR_GRILLE}</p>`,
     `<p>${faitLe}</p>`,
+    cfg.show_stamp && org && org.signature_image ? `<p>${pill("Cachet")}</p>` : "",
     cfg.footer_caption ? `<p>${esc(cfg.footer_caption)}</p>` : "",
     mentions ? `<p>${mentions}</p>` : "",
   ].filter(Boolean).join("");
@@ -382,12 +383,27 @@ function ApercuPdf({ cfg, signature }) {
     return () => { vivant = false; clearTimeout(minuteur); if (cree) URL.revokeObjectURL(cree); };
   }, [cle]);
   const portrait = cfg.orientation === "portrait";
-  // La signature de l'organisme est le cachet que le moteur appose sur le PDF ci-dessus : en pied si
-  // `show_stamp`, sur la ligne « Organisme » si `show_organization`. Réduit dans un coin du pied, il
-  // est illisible dans l'aperçu — on le montre donc ici en clair, et on dit s'il est enregistré et
-  // s'il sera bien apposé. L'image est servie déchiffrée par GET /organisation (comme le logo).
-  const cachetUtilise = !!(cfg.show_stamp || cfg.show_organization);
-  const cachetOu = [cfg.show_stamp && "en pied de feuille", cfg.show_organization && "sur la ligne « Organisme »"].filter(Boolean).join(" et ");
+  /* Le cachet de l'organisme, surfacé : réduit dans un coin du pied du PDF, il est illisible — on le
+     montre ici en clair et on dit OÙ (et SI) il sera apposé. En mise en page automatique, la case
+     « Intégrer la signature/cachet » l'appose dans le pied ; éditée comme un document, le cachet se
+     pose avec le jeton {Cachet} (comme le logo) — d'où la détection de sa présence dans le corps, et
+     l'alerte quand il est activé mais pas posé. La ligne « Organisme » l'ajoute dans la grille (2 cas). */
+  const doc = !!cfg.body_html;                       // feuille éditée comme un document
+  const integre = !!cfg.show_stamp;                  // case « Intégrer la signature/cachet »
+  const surLigne = !!cfg.show_organization;          // ligne « Organisme » dans la grille
+  const jetonPose = doc && /data-token=["']Cachet["']|\{\s*Cachet\s*\}/.test(cfg.body_html || "");
+  const lieux = [
+    integre && !doc && "en pied de feuille",
+    integre && doc && jetonPose && "là où vous avez posé le jeton « Cachet »",
+    surLigne && "sur la ligne « Organisme »",
+  ].filter(Boolean);
+  const manqueJeton = integre && doc && !jetonPose; // cachet activé mais jeton pas posé → n'apparaît pas
+  const apposeVide = (integre && !doc) || surLigne;  // un cadre attend une image (pied par défaut / grille)
+  let etat;
+  if (!signature) etat = { texte: `Aucune image enregistrée — à ajouter dans Réglages → Organisme${apposeVide ? " ; le cadre s'imprime vide" : ""}.`, estompe: true };
+  else if (manqueJeton) etat = { texte: `Activé, mais le jeton « Cachet » n'est pas dans la feuille — insérez-le (groupe Organisme) pour l'afficher.${surLigne ? " Il figure déjà sur la ligne « Organisme »." : ""}`, estompe: true };
+  else if (lieux.length) etat = { texte: `Apposé ${lieux.join(" et ")}.`, estompe: false };
+  else etat = { texte: "Enregistré, mais non apposé — activez « Intégrer la signature/cachet » ou « Ligne organisme ».", estompe: true };
   return (
     <div>
       {erreur ? <p className="hint" style={{ color: "var(--danger, #c0392b)" }}>{erreur}</p> : null}
@@ -400,15 +416,11 @@ function ApercuPdf({ cfg, signature }) {
       <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center", padding: 8, border: "1px solid var(--border-soft)", borderRadius: 8 }}>
         {signature ? (
           <img src={signature} alt="Signature et cachet de l'organisme"
-            style={{ height: 44, maxWidth: 120, objectFit: "contain", opacity: cachetUtilise ? 1 : 0.4, background: "#fff", border: "1px solid var(--border-soft)", borderRadius: 6, padding: 2 }} />
+            style={{ height: 44, maxWidth: 120, objectFit: "contain", opacity: etat.estompe ? 0.4 : 1, background: "#fff", border: "1px solid var(--border-soft)", borderRadius: 6, padding: 2 }} />
         ) : null}
         <div style={{ fontSize: 12, lineHeight: 1.4 }}>
           <div style={{ fontWeight: 600 }}>Signature et cachet de l'organisme</div>
-          {signature
-            ? (cachetUtilise
-                ? <span style={{ color: "var(--dim)" }}>Apposé {cachetOu}.</span>
-                : <span style={{ color: "var(--dim)" }}>Enregistré, mais non apposé — activez « Intégrer la signature/cachet » ou « Ligne organisme ».</span>)
-            : <span style={{ color: "var(--dim)" }}>Aucune image enregistrée — à ajouter dans Réglages → Organisme{cachetUtilise ? " ; le cadre s'imprime vide" : ""}.</span>}
+          <span style={{ color: "var(--dim)" }}>{etat.texte}</span>
         </div>
       </div>
 
