@@ -15,7 +15,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { renderEmargementHtml, renderGrilleEmargement, contexteEmargement, feuilleExemple, injecterSentinelleEmargement, MARQUEUR_GRILLE } = require('../lib/emargement.js');
+const { renderEmargementHtml, renderGrilleEmargement, contexteEmargement, feuilleExemple, injecterSentinelleEmargement, interligneParDefaut, MARQUEUR_GRILLE } = require('../lib/emargement.js');
 
 const ORG = { legal_name: 'École Pizza', nda: '76650098965', address: '101 rue Alsace Lorraine', zip_code: '65300', town: 'LANNEMEZAN', signature_image: null, logo_image: null };
 const JOUR = '2026-03-12';
@@ -93,6 +93,23 @@ test('{Cachet} : rend la signature/cachet de l’organisme en <img> (puce ou tex
     // Aucune signature enregistrée : le jeton ne rend rien (et ne laisse pas d’accolades).
     const sans = renderEmargementHtml(feuilleExemple({ org: ORG, config: { body_html: corps, show_stamp: true }, aujourdHui: JOUR }));
     assert.ok(!sans.includes('{Cachet}') && !sans.includes('data-token="Cachet"'), 'sans signature : marqueur et puce consommés, rien d’imprimé');
+});
+
+test('interligne : le réglage de l’éditeur est HONORÉ au rendu (pas écrasé par le CSS de prose)', () => {
+    // Sous LibreOffice une règle de CLASSE (.doc-emarg p) l’emporte sur le style EN LIGNE du <p> (§ 3) :
+    // l’interligne choisi dans l’éditeur restait sans effet. Aucune règle .doc-emarg p ne doit donc fixer
+    // l’interligne, et chaque paragraphe porte le sien EN LIGNE — celui de l’éditeur, ou la valeur par défaut.
+    const out = rendre({ body_html: `<p style="line-height: 2">Serré ? non, 2.</p><p>Défaut.</p><p>${MARQUEUR_GRILLE}</p>` });
+    assert.ok(!/\.doc-emarg p\s*\{[^}]*line-height/.test(out), 'aucune règle .doc-emarg p ne doit fixer l’interligne');
+    assert.ok(out.includes('<p style="line-height: 2">Serré ? non, 2.</p>'), 'l’interligne 2 choisi dans l’éditeur est conservé');
+    assert.ok(/<p style="line-height:1\.35">\s*Défaut\.<\/p>/.test(out), 'un paragraphe sans interligne reçoit la valeur par défaut EN LIGNE');
+});
+
+test('interligneParDefaut : pose 1.35 EN LIGNE, sans toucher un <p> qui a déjà son interligne', () => {
+    assert.equal(interligneParDefaut('<p>Rien.</p>'), '<p style="line-height:1.35">Rien.</p>');
+    assert.equal(interligneParDefaut('<p style="line-height: 1.8">Déjà.</p>'), '<p style="line-height: 1.8">Déjà.</p>', 'un interligne déjà posé est intact');
+    assert.equal(interligneParDefaut('<p style="text-align:center">Centré.</p>'), '<p style="line-height:1.35;text-align:center">Centré.</p>', 'fusionné en tête d’un style existant');
+    assert.ok(!/line-height/.test(interligneParDefaut('<h1>Titre</h1>')), 'les titres ne sont pas touchés (leur interligne passe déjà)');
 });
 
 test('injecterSentinelleEmargement : un paragraphe-marqueur isolé est remplacé EN ENTIER', () => {
