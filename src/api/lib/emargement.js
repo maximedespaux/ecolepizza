@@ -719,13 +719,31 @@ function contexteEmargement({ org, e, rows, participants = [], config, lieu = nu
    l'organisme (titres, paragraphes, listes) lisible malgré la petite police de la grille. Ils ne
    ciblent que des éléments ABSENTS de la grille (<p>, <h1-3>, <ul>, <ol>) — jamais <td>/<th>/<div> —
    donc la grille n'est pas touchée. Un conteneur n'est PAS utilisé exprès : une classe sur un
-   ancêtre l'emporterait en spécificité sur « td{font-size} » et regonflerait les cellules. */
+   ancêtre l'emporterait en spécificité sur « td{font-size} » et regonflerait les cellules.
+   PAS d'INTERLIGNE ici (§ 3) : sous LibreOffice une règle de CLASSE (.doc-emarg p) l'emporte sur le
+   style EN LIGNE du paragraphe, si bien que l'interligne réglé dans l'éditeur (style="line-height:…"
+   posé sur le <p>) restait SANS EFFET au rendu. On pose donc l'interligne par défaut EN LIGNE, via
+   `interligneParDefaut`, sur chaque <p> qui n'en porte pas — une seule source par paragraphe, que
+   LibreOffice honore. Les <h1-3> n'ont aucune règle d'interligne : le leur passait déjà. */
 const PROSE_EDITEUR = `
         .doc-emarg h1{font-size:16px;margin:0 0 4px}
         .doc-emarg h2{font-size:13px;margin:8px 0 3px}
         .doc-emarg h3{font-size:11.5px;margin:6px 0 2px}
-        .doc-emarg p{font-size:11px;margin:0 0 5px;line-height:1.35}
+        .doc-emarg p{font-size:11px;margin:0 0 5px}
         .doc-emarg ul,.doc-emarg ol{font-size:11px;margin:0 0 6px 18px}`;
+
+/* L'interligne par défaut des paragraphes de prose, posé EN LIGNE (voir PROSE_EDITEUR). On ne touche
+   PAS un <p> qui porte déjà un interligne : c'est celui choisi dans l'éditeur, qu'il faut respecter.
+   Un <p> sans interligne reçoit la valeur par défaut, fusionnée en tête d'un éventuel style existant. */
+const INTERLIGNE_DEFAUT = '1.35';
+function interligneParDefaut(body) {
+    return String(body || '').replace(/<p\b([^>]*)>/gi, (m, attrs) => {
+        if (/line-height/i.test(attrs)) return m;
+        if (/\bstyle\s*=\s*["']/i.test(attrs))
+            return `<p${attrs.replace(/\bstyle\s*=\s*(["'])/i, (s, q) => `style=${q}line-height:${INTERLIGNE_DEFAUT};`)}>`;
+        return `<p${attrs} style="line-height:${INTERLIGNE_DEFAUT}">`;
+    });
+}
 
 /* Le marqueur du bloc grille (ASCII, comme {#Articles}/{#Stagiaires}) et la sentinelle qui le
    remplace le temps du rendu. La grille est injectée APRÈS fillHtml : largeurTables/applyTableBorders
@@ -782,6 +800,7 @@ function renderEmargementHtml(args) {
     // modèle a perdu son bloc, on l'ajoute en fin de corps — jamais de feuille sans signatures.
     if (!new RegExp('\\{#\\s*Emargement\\s*\\}', 'i').test(corps)) corps += `<p>${MARQUEUR_GRILLE}</p>`;
     corps = injecterSentinelleEmargement(corps);
+    corps = interligneParDefaut(corps);                         // interligne par défaut EN LIGNE (sinon le CSS .doc-emarg p l'emporte, § 3)
     corps = remplacerMarqueurLogo(corps);                       // {Logo} mis de côté avant l'échappement
     corps = remplacerMarqueurCachet(corps);                     // {Cachet} de même : image, posée APRÈS fillHtml
     corps = fillHtml(corps, { org: args.org || {} }, c.jetons); // jetons + tables/colonnes de l'organisme
@@ -1152,7 +1171,7 @@ async function cloreLaVeille({ conn, instant = new Date(), zone = FUSEAU, regene
 module.exports = {
     regenEmargement, buildEmargementDocHtml, DEFAULT_EMARG_CONFIG, mergeEmargConfig,
     chargerFeuille, renderEmargementHtml, renderGrilleEmargement, contexteEmargement, cloreLaVeille, feuilleExemple, initiales, dimensionsImage, ajuster,
-    injecterSentinelleEmargement, MARQUEUR_GRILLE,
+    injecterSentinelleEmargement, interligneParDefaut, MARQUEUR_GRILLE,
     // Les demi-journées et la fenêtre de signature : UNE règle pour la feuille, les relances,
     // la signature du stagiaire et la création des feuilles.
     demiJourneesDuJour, ouverture, OUVERTURE_DEFAUT, horaireDuJour, fenetreSignature, calendrierSession,
