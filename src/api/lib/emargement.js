@@ -704,7 +704,15 @@ function contexteEmargement({ org, e, rows, participants = [], config, lieu = nu
         'Légende émargement': legende,
         Mentions: mentionLignes.join('\n'),
     };
-    return { defautHtml, grilleHtml, jetons, cfg, css };
+    /* LE CACHET pour une feuille ÉDITÉE comme un document (jeton {Cachet}, injecté par
+       renderEmargementHtml) : EXACTEMENT l'image et le dimensionnement du pied par défaut — boîte
+       aux proportions de l'image + attributs width/height, car LibreOffice ignore object-fit (§ 3).
+       Gated par `show_stamp` comme le pied, via `orgSig` : case « Intégrer la signature/cachet »
+       décochée => rien à poser. Vide aussi quand l'organisme n'a pas de signature enregistrée. */
+    const cachetHtml = orgSig
+        ? (() => { const b = ajuster(orgSig, 46, 20); return `<img src="${attr(orgSig)}" width="${px(b.largeur)}" height="${px(b.hauteur)}" style="object-fit:contain"/>`; })()
+        : '';
+    return { defautHtml, grilleHtml, jetons, cfg, css, cachetHtml };
 }
 
 /* Styles de PROSE pour une feuille ÉDITÉE comme un document : ils rendent le texte libre de
@@ -725,6 +733,7 @@ const PROSE_EDITEUR = `
 const MARQUEUR_GRILLE = '{#Emargement}';
 const SENTINELLE_GRILLE = '\u0000EMARG\u0000';
 const SENTINELLE_LOGO = '\u0000LOGO\u0000';
+const SENTINELLE_SIGNATURE = '\u0000SIGN\u0000';
 
 /* Remplace le marqueur de grille par la sentinelle. Un paragraphe qui ne contient QUE le marqueur
    (texte brut ou puce de l'éditeur) est remplacé EN ENTIER, pour que la grille (<table>) atterrisse
@@ -745,6 +754,17 @@ function remplacerMarqueurLogo(body) {
         .split('{Logo}').join(SENTINELLE_LOGO);
 }
 
+/* Le jeton {Cachet} (puce ou texte brut) → sentinelle, pour injecter APRÈS fillHtml la signature /
+   cachet de l'organisme en <img>. Même mécanique que {Logo} (image, donc HTML que fillHtml
+   échapperait) — c'est le SEUL moyen de poser le cachet dans une feuille éditée comme un document :
+   la mise en page par défaut l'appose dans son pied (`c.defautHtml`), que le chemin body_html ne
+   traverse pas. Sans ce jeton, un cachet enregistré ne sortait nulle part sur une feuille éditée. */
+function remplacerMarqueurCachet(body) {
+    return String(body || '')
+        .replace(/<span\b[^>]*\bdata-token="Cachet"[^>]*>[\s\S]*?<\/span>/gi, SENTINELLE_SIGNATURE)
+        .split('{Cachet}').join(SENTINELLE_SIGNATURE);
+}
+
 /**
  * La feuille COMPLÈTE.
  * · Par défaut : la mise en page historique (en-tête + grille + pied).
@@ -763,9 +783,11 @@ function renderEmargementHtml(args) {
     if (!new RegExp('\\{#\\s*Emargement\\s*\\}', 'i').test(corps)) corps += `<p>${MARQUEUR_GRILLE}</p>`;
     corps = injecterSentinelleEmargement(corps);
     corps = remplacerMarqueurLogo(corps);                       // {Logo} mis de côté avant l'échappement
+    corps = remplacerMarqueurCachet(corps);                     // {Cachet} de même : image, posée APRÈS fillHtml
     corps = fillHtml(corps, { org: args.org || {} }, c.jetons); // jetons + tables/colonnes de l'organisme
     const logo = (args.org && args.org.logo_image) || '';
     corps = corps.split(SENTINELLE_LOGO).join(logo ? `<img src="${attr(logo)}" alt="" style="max-height:64px;max-width:220px"/>` : '');
+    corps = corps.split(SENTINELLE_SIGNATURE).join(c.cachetHtml || ''); // cachet de l'organisme (déjà dimensionné § 3)
     corps = corps.split(SENTINELLE_GRILLE).join(c.grilleHtml);  // la grille, intacte, à sa place
     return `<!doctype html><html><head><meta charset="utf-8"><style>${c.css}${PROSE_EDITEUR}</style></head><body><div class="doc-emarg">${corps}</div></body></html>`;
 }

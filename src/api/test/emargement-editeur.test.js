@@ -78,6 +78,23 @@ test('{Logo} : rend le logo de l’organisme en <img> (puce ou texte), vide s’
     assert.ok(!sans.includes('{Logo}') && !sans.includes('data-token="Logo"') && !sans.includes('base64,ABCD'), 'sans logo : marqueur et puce consommés, aucune image de logo');
 });
 
+test('{Cachet} : rend la signature/cachet de l’organisme en <img> (puce ou texte), coupé par show_stamp', () => {
+    // 'Q0FDSEVU' ("CACHET") n’est pas un vrai PNG : decrypt le rend tel quel, rognerSignature aussi,
+    // ajuster retombe sur la boîte entière — on vérifie l’INJECTION, pas le dimensionnement pixel.
+    const corps = `<p><span data-token="Cachet" data-label="Cachet / signature">Cachet</span> et {Cachet}</p><p>${MARQUEUR_GRILLE}</p>`;
+    const orgSig = { ...ORG, signature_image: 'data:image/png;base64,Q0FDSEVU' };
+    const avec = renderEmargementHtml(feuilleExemple({ org: orgSig, config: { body_html: corps, show_stamp: true }, aujourdHui: JOUR }));
+    assert.ok((avec.match(/<img src="data:image\/png;base64,Q0FDSEVU"/g) || []).length === 2, 'puce ET texte {Cachet} deviennent une <img> du cachet');
+    assert.ok(!avec.includes('{Cachet}') && !avec.includes('data-token="Cachet"'), 'ni le marqueur ni la puce ne restent');
+    // La case « Intégrer la signature/cachet » décochée coupe le cachet, MÊME en document (le jeton se vide).
+    const coupe = renderEmargementHtml(feuilleExemple({ org: orgSig, config: { body_html: corps, show_stamp: false }, aujourdHui: JOUR }));
+    assert.ok(!coupe.includes('base64,Q0FDSEVU'), 'show_stamp décoché : aucun cachet, même si le jeton est posé');
+    assert.ok(!coupe.includes('{Cachet}') && !coupe.includes('data-token="Cachet"'), 'le marqueur et la puce sont consommés quand même');
+    // Aucune signature enregistrée : le jeton ne rend rien (et ne laisse pas d’accolades).
+    const sans = renderEmargementHtml(feuilleExemple({ org: ORG, config: { body_html: corps, show_stamp: true }, aujourdHui: JOUR }));
+    assert.ok(!sans.includes('{Cachet}') && !sans.includes('data-token="Cachet"'), 'sans signature : marqueur et puce consommés, rien d’imprimé');
+});
+
 test('injecterSentinelleEmargement : un paragraphe-marqueur isolé est remplacé EN ENTIER', () => {
     const r = injecterSentinelleEmargement('<p>Intro</p><p>{#Emargement}</p><p>Fin</p>');
     assert.ok(r.includes('<p>Intro</p>') && r.includes('<p>Fin</p>'), 'les paragraphes voisins sont préservés');
