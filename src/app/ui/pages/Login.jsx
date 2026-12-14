@@ -147,7 +147,7 @@ function Login() {
                   type={showPw ? "text" : "password"}
                   value={form.password}
                   onChange={update("password")}
-                  placeholder="••••••••"
+                  placeholder=""
                   autoComplete="current-password"
                   required
                 />
