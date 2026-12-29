@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { changeMyPassword } from "../api/apiClient.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 
 /** Modale « Changer mon mot de passe » (vérifie le mot de passe actuel). */
 function ChangePasswordModal({ onClose }) {
+  const refModale = useModaleA11y(onClose);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -30,7 +32,7 @@ function ChangePasswordModal({ onClose }) {
      `createPortal` la sort au niveau du body, seul endroit où son z-index compte. */
   return createPortal(
     <div className="overlay">
-      <div className="modal" style={{ maxWidth: 420 }}>
+      <div ref={refModale} className="modal" style={{ maxWidth: 420 }} role="dialog" aria-modal="true" aria-label="Changer mon mot de passe" tabIndex={-1}>
         <div className="mhead">
           <h3>Changer mon mot de passe</h3>
           <button className="x" onClick={onClose} aria-label="Fermer">×</button>

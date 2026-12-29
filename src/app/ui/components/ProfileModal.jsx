@@ -5,7 +5,7 @@ import { Icon } from "./Icon.jsx";
 import { initials, colorOf } from "../lib/format.js";
 import {AVATARS, getAvatar, setAvatar} from "../lib/gamification.js";
 import { CADRES, cadreFor, cadrePossede, cadrePorte, cadreDeQuest, EXPLOITS_QUEST, adopterCadreServeur, cadreClass, cadreStyle, cadreValeur, parseCadre, estCadreQuest, getCadreChoisi, setCadreChoisi } from "../lib/cadres.js";
-import { useEchap } from "../lib/useEchap.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 import { getMyConsents, setMyConsent, getMyNewsletter, setMyNewsletter } from "../api/apiClient.js";
 /* L'HEURE N'EST PAS UN DÉTAIL. Accepter puis se rétracter le même jour donne deux lignes que
    seule l'heure distingue : sans elle, l'écran affirme « votre réponse du 03/08 » pour deux
@@ -144,7 +144,7 @@ function NewsletterBloc() {
 }
 
 export default function ProfileModal({ onClose }) {
-  useEchap(onClose);
+  const refModale = useModaleA11y(onClose);
   const { user, setUser } = useContext(UserContext);
   const uid = user?.id;
   const [tab, setTab] = useState("profil");
@@ -228,7 +228,7 @@ export default function ProfileModal({ onClose }) {
       {/* Plus large sur PC (720 au lieu de 480) : « Mes infos » tient deux colonnes de champs et
           respire. `.modal` est en width:100% + max-width, donc ce plafond ne joue QUE sur grand
           écran — sur téléphone la fenêtre reste pleine largeur (bornée par le voile). */}
-      <div className="modal" style={{ maxWidth: 720 }}>
+      <div ref={refModale} className="modal" style={{ maxWidth: 720 }} role="dialog" aria-modal="true" aria-label="Mon profil" tabIndex={-1}>
         <div className="mhead">
           <h3 style={{ fontSize: 16 }}>Mon profil</h3>
           <button className="x" onClick={onClose} aria-label="Fermer"><Icon name="x" size={16} /></button>

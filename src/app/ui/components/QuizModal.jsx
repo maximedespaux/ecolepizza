@@ -4,6 +4,7 @@ import { Icon } from "./Icon.jsx";
 import { dateHeure } from "../lib/format.js";
 import GrilleCorrigee from "./GrilleCorrigee.jsx";
 import { compterMots, MOTS_MAX_DEFAUT } from "../lib/mots.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 
 // Correction d'un QCM : bonnes réponses (vert) + réponses données (croix si fausse).
 function ReviewList({ review }) {
@@ -73,6 +74,7 @@ function ReponseLibre({ valeur, max, onChange }) {
 
 /** Passage d'un QCM par le stagiaire : une question à la fois, puis résultat. */
 function QuizModal({ documentId, onClose, onDone }) {
+  const refModale = useModaleA11y(onClose);
   const [quiz, setQuiz] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [idx, setIdx] = useState(0);
@@ -131,7 +133,7 @@ function QuizModal({ documentId, onClose, onDone }) {
 
   return (
     <div className="overlay">
-      <div className="modal" style={{ maxWidth: 620 }}>
+      <div ref={refModale} className="modal" style={{ maxWidth: 620 }} role="dialog" aria-modal="true" aria-label={quiz ? quiz.title : "QCM"} tabIndex={-1}>
         <div className="mhead">
           <h3>{quiz ? quiz.title : "QCM"}</h3>
           <button className="x" onClick={onClose} aria-label="Fermer">×</button>

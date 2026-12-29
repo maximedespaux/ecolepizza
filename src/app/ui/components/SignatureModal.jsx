@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Field } from "./Field.jsx";
 import { versCanevas, mesuresCanevas } from "../lib/canevasSignature.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 
 /**
  * Fenêtre de signature électronique simple (SES) : nom saisi + consentement +
@@ -16,6 +17,7 @@ import { versCanevas, mesuresCanevas } from "../lib/canevasSignature.js";
  * court : plus aucun ancêtre, donc plus rien à piéger.
  */
 function SignatureModal({ doc, defaultName = "", onConfirm, onClose }) {
+  const refModale = useModaleA11y(onClose);
   const canvasRef = useRef(null);
   const [name, setName] = useState(defaultName);
   const [consent, setConsent] = useState(false);
@@ -70,7 +72,7 @@ function SignatureModal({ doc, defaultName = "", onConfirm, onClose }) {
 
   return createPortal(
     <div className="overlay">
-      <div className="modal">
+      <div ref={refModale} className="modal" role="dialog" aria-modal="true" aria-label={`Signer, ${doc.label}`} tabIndex={-1}>
         <div className="mhead">
           <h3 style={{ fontSize: 17 }}>Signer, {doc.label}</h3>
           <button className="x" onClick={onClose} aria-label="Fermer">×</button>

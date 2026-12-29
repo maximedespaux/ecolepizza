@@ -8,6 +8,7 @@ import SignatureModal from "./SignatureModal.jsx";
 import QuestionsConsentement from "./QuestionsConsentement.jsx";
 import ZonesARemplir from "./ZonesARemplir.jsx";
 import { pingAcces } from "../lib/gamification.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 
 /**
  * Aperçu FIDÈLE du document : rendu HTML identique au PDF, affiché en ligne
@@ -15,6 +16,7 @@ import { pingAcces } from "../lib/gamification.js";
  * pour obtenir le PDF réel.
  */
 function DocumentViewModal({ id, canSign = false, defaultName = "", onClose, onChanged }) {
+  const refModale = useModaleA11y(onClose);
   const [doc, setDoc] = useState(null);
   const [previewHtml, setPreviewHtml] = useState(null);
   const [pdfError, setPdfError] = useState(null); // message si aperçu indisponible
@@ -113,7 +115,7 @@ function DocumentViewModal({ id, canSign = false, defaultName = "", onClose, onC
 
   return (
     <div className="overlay">
-      <div className="modal wide">
+      <div ref={refModale} className="modal wide" role="dialog" aria-modal="true" aria-label={doc ? doc.title : "Document"} tabIndex={-1}>
         <div className="mhead">
           <h3 style={{ fontSize: 17 }}>{doc ? doc.title : "Document"}</h3>
           <button className="x" onClick={onClose} aria-label="Fermer">×</button>
