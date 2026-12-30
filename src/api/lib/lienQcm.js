@@ -54,4 +54,13 @@ function lienQcmUrl(token) {
     return `${appUrl()}/qcm/${token}`;
 }
 
-module.exports = { signerLienQcm, verifierLienQcm, lienQcmUrl, BUT_QCM, VALIDITE };
+/* LE JETON {Lien QCM} REND UN LIEN SOUS UN LIBELLÉ, pas l'URL brute : l'adresse porte un JWT de ~200
+   caractères, illisible et moche collé dans un message. On le rend donc en lien Markdown
+   `[libellé](url)`, que `texteEnHtml` (mailsPersonnalises.js) transforme en `<a>` cliquable, au rendu
+   réel comme à l'aperçu — même libellé des deux côtés. */
+const LIBELLE_LIEN_QCM = 'Répondre au questionnaire';
+function lienQcmMarkdown(url) {
+    return `[${LIBELLE_LIEN_QCM}](${url})`;
+}
+
+module.exports = { signerLienQcm, verifierLienQcm, lienQcmUrl, lienQcmMarkdown, LIBELLE_LIEN_QCM, BUT_QCM, VALIDITE };

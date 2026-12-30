@@ -29,7 +29,7 @@ const { colonneExiste, tableExiste } = require('./colonnes.js');
 /* QCM JOINT (migration 220) : une règle peut matérialiser un QCM dans l'espace du stagiaire et en
    porter le lien signé dans le mail ({Lien QCM}). */
 const { materialiserQcm } = require('./materialiserQcm.js');
-const { signerLienQcm, lienQcmUrl } = require('./lienQcm.js');
+const { signerLienQcm, lienQcmUrl, lienQcmMarkdown } = require('./lienQcm.js');
 
 /** Aujourd'hui, dans le fuseau de l'organisme — le serveur, lui, tourne en UTC. */
 function aujourdhuiA(zone = FUSEAU, instant = new Date()) {
@@ -145,7 +145,7 @@ async function passerLesReglesMail({ conn, envoyer, orgName, zone = FUSEAU, inst
                     quizId: r.quiz_id, enrollmentId: ligne.enrollment_id,
                     learnerId: ligne.learner_id, orgId: r.organization_id,
                 });
-                if (docId) lienQcm = lienQcmUrl(signerLienQcm(docId, r.organization_id));
+                if (docId) lienQcm = lienQcmMarkdown(lienQcmUrl(signerLienQcm(docId, r.organization_id)));
             }
             /* PAS D'ADRESSE, PAS D'ENVOI — et on ne marque rien : la fiche peut se compléter, et
                le message partira au passage suivant. */
