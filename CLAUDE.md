@@ -119,7 +119,7 @@ esbuild src/app/ui/pages/X.jsx --loader:.jsx=jsx --jsx=automatic --bundle \
 
 ### 2.5 Tests
 `cd src/api && npm test` (node:test), **~11 s** (386 fichiers ; « ~0,4 s » datait des 373 tests). État de
-référence, **relevé le 2026-12-10** : **3030 tests — 3023 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
+référence, **relevé le 2026-12-30** : **3063 tests — 3056 réussis, 0 échec, 7 ignorés. Garder ce niveau.**
 
 Ce compteur disait « 373 / 366 » jusqu'au 2026-09-16 : le même travers que le § 4 — un chiffre
 précis, donc crédible, et faux depuis des semaines. Un relevé périmé À LA BAISSE est le pire des
@@ -262,34 +262,43 @@ le drapeau.
 
 ---
 
-## 4. Migrations — **la 219 à jouer ; la 218 à jouer ; la 217 à jouer ; la 216 à jouer ; la 215 à jouer ; la 214 à jouer (DONNÉES, facultative) ; la 213 à jouer ; la 212 à jouer ; la 211 à jouer ; la 210 à jouer ; la 209 à jouer ; la 208 à jouer ; la 207 à jouer ; la 206 À JOUER (FACULTATIVE) ; la 205 à jouer ; la 204 à REVERTER (inutilisée), la 203 à jouer ; la 202, la 201 et la 200, la 199 et la 198 à jouer ; la 197 jouée (2026-10-01) ; la 196, la 195, la 194 et la 193 à jouer, la 192 jouée (2026-09-30) ; la 191 à jouer, la 190 à reverter (2026-09-29) ; la 186 et la 188 à jouer ; toutes jouées jusqu'à la 185 ; la 177 et la 175 à constater (relevé le 2026-09-28)**
+## 4. Migrations — **la 220 à jouer ; la 219 ABANDONNÉE (repliée dans la 220, jamais jouée) ; la 218 à jouer ; la 217 à jouer ; la 216 à jouer ; la 215 à jouer ; la 214 à jouer (DONNÉES, facultative) ; la 213 à jouer ; la 212 à jouer ; la 211 à jouer ; la 210 à jouer ; la 209 à jouer ; la 208 à jouer ; la 207 à jouer ; la 206 À JOUER (FACULTATIVE) ; la 205 à jouer ; la 204 à REVERTER (inutilisée), la 203 à jouer ; la 202, la 201 et la 200, la 199 et la 198 à jouer ; la 197 jouée (2026-10-01) ; la 196, la 195, la 194 et la 193 à jouer, la 192 jouée (2026-09-30) ; la 191 à jouer, la 190 à reverter (2026-09-29) ; la 186 et la 188 à jouer ; toutes jouées jusqu'à la 185 ; la 177 et la 175 à constater (relevé le 2026-09-28)**
 
-**219 est À JOUER** (`219_quiz_eval_froid.sql`, l'ÉVALUATION À FROID — un QCM poussé et notifié par e-mail
-quelques mois APRÈS la fin de la formation, HORS parcours, demandé le 2026-12-30). Cinq colonnes sur `quiz` :
-`froid_decalage` (smallint), `froid_unite` (varchar — jour/mois/annee), `froid_objet` (varchar) et
-`froid_corps` (text) pour l'e-mail, et `froid_depuis` (date), le GARDE-FOU. Un QCM se poussait au jour N du
-stage (ou N jours avant le début) ; l'éval à froid Qualiopi part « 6 mois APRÈS la fin », un ancrage qui
-n'existait pas. Le déclencheur est TOUJOURS « fin de session, après » : on ne règle donc que le délai, l'unité
-et l'e-mail (section « Évaluation à froid » de l'éditeur de QCM). Un passage (`lib/passageQcmFroid.js`, toutes
-les 30 min depuis `server.js`) MATÉRIALISE le QCM comme `releaseAutoQuizzes` (un `generated_document` type QCM +
-`document_formation` par dossier échu), puis envoie la notif (best-effort, `lib/envoiGroupe.js`). L'ANTI-DOUBLON
-est l'existence du QCM (pas de table) ; `froid_depuis`, posé au PREMIER passage à l'actif (`COALESCE`, effacé si
-on désactive), empêche d'arroser le passé d'avant l'activation — sans lui, cocher « 6 mois après la fin »
-écrirait d'un coup à tous les anciens stagiaires finis depuis plus de six mois. L'e-mail porte un LIEN DIRECT
-(JWT signé, `lib/lienQcm.js`, 180 j, rien à stocker) qui vise UNE instance : la route publique `/qcm/:token`
+**220 est À JOUER** (`220_mail_regle_quiz.sql`, JOINDRE UN QCM À UN ENVOI PROGRAMMÉ — demandé le 2026-12-30, en
+remplacement de la 219). Une colonne `mail_regle.quiz_id` (uuid, nullable, FK vers `quiz(id)` ON DELETE SET NULL).
+L'ÉVALUATION À FROID Qualiopi (un QCM poussé et notifié « 6 mois APRÈS la fin ») avait d'abord été posée SUR le QCM
+(219 : cinq colonnes + un passage dédié). Mais le moteur des ENVOIS PROGRAMMÉS (`mail_regle`, 178/179/196/198) fait
+DÉJÀ la date (déclencheur « fin de session » + décalage), l'anti-doublon (`mail_regle_envoi`), le garde-fou « ne pas
+arroser le passé » (`depuis`), le ciblage ET la composition du mail : la 219 redéveloppait tout ça. On replie donc la
+fonction là où elle vit — une RÈGLE d'envoi programmé peut JOINDRE un QCM (Paramètres → Mailing → Envois programmés →
+« Joindre un QCM »), et ça vaut pour N'IMPORTE quelle règle (ex. un QCM de positionnement « 3 jours avant le début »).
+Quand une règle à `quiz_id` se déclenche pour un dossier, le passage (`passerLesReglesMail`) MATÉRIALISE le QCM dans
+l'espace du stagiaire (`lib/materialiserQcm.js` — un `generated_document` type QCM + `document_formation`, IDÉMPOTENT :
+la présence du QCM EST l'anti-doublon, comme `releaseAutoQuizzes`) et le mail porte le jeton **{Lien QCM}** — un LIEN
+DIRECT signé (JWT, `lib/lienQcm.js`, 180 j, rien à stocker) qui vise CETTE instance : la route publique `/qcm/:token`
 (front `QcmPublic` → le MÊME `QuizModal` que l'espace) réutilise `takeQuiz`/`submitQuiz`, le jeton tenant lieu
 d'autorisation (il saute la seule PROPRIÉTÉ — `estPublic` ; notation, preuve, transaction, unicité de tentative
-INCHANGÉES). La réponse étant un `generated_document` rattaché au stagiaire et à sa formation (163), « qui a
-répondu / quelle formation » se lit tout seul dans Résultats QCM. TOLÉRANT (`colonneExiste`) : sans la 219, le
-passage ne fait rien, l'éditeur montre le bloc mais enregistrer une éval à froid ACTIVE répond 503 « migration
-219 ». **Elle se vérifie par l'API, sans SQL** : enregistrer un QCM avec une éval à froid active répond 200 (et
-non 503), puis `GET /api/quizzes/:id` rend `froid_decalage` non nul (et `froid_dispo: true`) ; sans les colonnes,
-`froid_dispo` est false. Ou une requête, qui doit rendre 5 :
-`SELECT COUNT(*) FROM information_schema.COLUMNS WHERE table_schema='impastio' AND table_name='quiz' AND column_name IN ('froid_decalage','froid_unite','froid_objet','froid_corps','froid_depuis');`
-⚠️ Son revert retire les cinq colonnes : les réglages d'éval à froid sont perdus ; les QCM déjà matérialisés et
-les réponses recueillies RESTENT (ils vivent dans `generated_document` / `quiz_response`). Tests :
-`eval-froid.test.js` (le lien signé, le passage — échéance / garde-fou / anti-doublon / tolérance —, et les
-contrats de source : 503, bascule publique, routes `/qcm/:token`).
+INCHANGÉES). La réponse étant un `generated_document` rattaché au stagiaire et à sa formation (163), « qui a répondu /
+quelle formation » se lit tout seul dans Résultats QCM. Le garde-fou « passé » et le dédoublonnage sont ceux, éprouvés,
+des mails programmés (`depuis`, `mail_regle_envoi`) — plus de `froid_depuis` ni de passage dédié. TOLÉRANT
+(`colonneExiste`) : sans la 220, les règles partent comme avant et choisir un QCM répond 503 « migration 220 » ;
+{Lien QCM} est EXIGÉ dès qu'un QCM est joint (sinon l'e-mail partirait sans moyen de répondre). **Elle se vérifie par
+l'API, sans SQL** : créer une règle « fin de session, +6 mois » en y joignant un QCM répond 200 (et non 503), puis
+`GET /api/mailing/regles` rend `quiz_dispo: true` et la règle porte `quiz_id` ; sans la colonne, `quiz_dispo` est
+false. Ou une requête, qui doit rendre 1 :
+`SELECT COUNT(*) FROM information_schema.COLUMNS WHERE table_schema='impastio' AND table_name='mail_regle' AND column_name='quiz_id';`
+⚠️ Son revert retire la colonne : les règles repartent sans QCM joint ; les QCM DÉJÀ matérialisés et les réponses
+recueillies RESTENT (`generated_document` / `quiz_response`). Tests : `mail-regle-qcm.test.js` (le lien signé, {Lien
+QCM} exigé, `materialiserQcm` idempotent, le passage — matérialisation / tolérance / dédup —, et les contrats de
+source : 503, bascule publique, route `/qcm/:token`).
+
+**219 : ABANDONNÉE, jamais jouée — repliée dans la 220** (`219_quiz_eval_froid.sql` + son revert SUPPRIMÉS). L'éval à
+froid a d'abord été posée SUR le QCM (cinq colonnes `quiz.froid_*`, un `passageQcmFroid.js` dédié, une section de
+l'éditeur de QCM), fusionnée dans `main` (PR #443) PUIS déplacée vers les envois programmés (220) à la demande de
+l'école. La 219 n'ayant JAMAIS été jouée, son retrait ne touche aucune donnée. ⚠️ Si elle avait été jouée malgré
+tout, ses cinq colonnes `quiz.froid_*` deviennent INUTILISÉES (inoffensives) ; pour les retirer, jouer
+`219_revert_quiz_eval_froid.sql` depuis l'historique git. La 220 ne réutilise PAS le numéro : 219 reste le numéro
+d'une migration abandonnée.
 
 **218 est À JOUER** (`218_recipe_target_pct.sql`, le PRIX CONSEILLÉ d'une fiche technique passe d'une « marge
 sur coût » à un OBJECTIF DE COÛT MATIÈRE — demandé le 2026-12-08). Une colonne `recipe.target_pct` (smallint,

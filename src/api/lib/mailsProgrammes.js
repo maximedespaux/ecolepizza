@@ -160,9 +160,16 @@ function lireRegle(b = {}, { jetons = [] } = {}) {
     const brut = Array.isArray(b.program_ids) ? b.program_ids : (b.program_id ? [b.program_id] : []);
     const program_ids = [...new Set(brut.filter((x) => typeof x === 'string' && x).map(String))].slice(0, 50);
     const program_id = program_ids.length === 1 ? program_ids[0] : null;
+    /* QCM JOINT (migration 220). Si la règle joint un QCM, le jeton {Lien QCM} DOIT figurer dans
+       l'objet ou le message : sans lui, l'e-mail partirait sans lien et le stagiaire ne pourrait pas
+       répondre. Le passage, lui, matérialise le QCM et remplit le jeton. */
+    const quiz_id = b.quiz_id ? String(b.quiz_id) : null;
+    if (quiz_id && !/\{\s*Lien QCM\s*\}/.test(`${objet}\n${corps}`)) {
+        return { erreur: 'Vous joignez un QCM : placez le jeton {Lien QCM} dans l’objet ou le message pour que le stagiaire puisse y répondre.' };
+    }
     return { valeurs: {
         nom, declencheur, sens, decalage, unite,
-        program_id, program_ids,
+        program_id, program_ids, quiz_id,
         /* Le modèle filtré n'a de sens que pour un événement de document ; une règle de date filtre
            par formation. Le ciblage stagiaire / entreprise vaut pour les deux familles. */
         template_slug: (estEvt && b.template_slug) ? String(b.template_slug).slice(0, 60) : null,
@@ -190,6 +197,9 @@ function valeursRegle({ civility, first_name, last_name, formation, code, debut,
         Session: [code, dateFr(debut)].filter(Boolean).join(' du '),
         'Date de fin': dateFr(fin), 'Date de début': dateFr(debut),
         Document: document || '',
+        /* Vide par défaut : le passage le remplace par le lien signé quand la règle JOINT un QCM
+           (migration 220). Présent ici pour que JETONS_REGLE le propose et que `lireRegle` l'accepte. */
+        'Lien QCM': '',
     };
 }
 

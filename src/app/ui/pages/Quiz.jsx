@@ -210,10 +210,6 @@ function QuizEditor({ quiz, formations, onClose, onSaved, onError }) {
     formations: (quiz.formations || (quiz.program_id ? [{ program_id: quiz.program_id, day: null }] : []))
       .map((f) => ({ program_id: f.program_id, day: f.day ?? "" })),
     day: quiz.day ?? "", auto_send: !!quiz.auto_send, pass_score: quiz.pass_score ?? "",
-    // Évaluation à froid (migration 219) : active dès qu'un délai est enregistré.
-    froid_actif: quiz.froid_decalage != null, froid_decalage: quiz.froid_decalage ?? "",
-    froid_unite: quiz.froid_unite || "mois", froid_objet: quiz.froid_objet || "",
-    froid_corps: quiz.froid_corps || "",
     questions: quiz.questions && quiz.questions.length ? quiz.questions : [blankQuestion()],
   });
   const [saving, setSaving] = useState(false);
@@ -356,50 +352,6 @@ function QuizEditor({ quiz, formations, onClose, onSaved, onError }) {
             ? "Indiquez le jour où ce QCM doit être rempli : un nombre positif = jour de stage (J1 = 1er jour), un nombre négatif = jours avant le début (ex. -3 pour un test de positionnement 3 jours avant)."
             : `Le QCM sera proposé aux stagiaires ${form.auto_send ? "automatiquement" : "après envoi manuel"} ${form.day === "" || form.day == null ? "le jour prévu dans chaque formation" : dayPhrase(form.day)}${joursPropres.length ? ` (${joursPropres.map((f) => `${formations.find((x) => x.id === f.program_id)?.code || "?"} : ${dayTag(f.day)}`).join(", ")})` : ""}.`}
         </p>
-      </Card>
-
-      {/* ÉVALUATION À FROID (migration 219) — un QCM poussé et notifié quelques mois APRÈS la fin,
-          hors parcours. Déclencheur TOUJOURS « fin de session, après » : on ne règle que le délai
-          et l'e-mail. Le lien de réponse est direct (sans connexion). */}
-      <Card title="Évaluation à froid">
-        {quiz.froid_dispo === false && (
-          <p className="hint" style={{ color: "var(--danger, #c0392b)", marginTop: 0 }}>
-            La migration 219 n'est pas encore jouée : vous pouvez préparer ce bloc, mais
-            l'enregistrement sera refusé tant qu'elle ne l'est pas.
-          </p>
-        )}
-        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14, marginBottom: 8 }}>
-          <input type="checkbox" checked={form.froid_actif} style={{ marginTop: 3 }}
-            onChange={(e) => setForm((p) => ({ ...p, froid_actif: e.target.checked }))} />
-          <span>Envoyer ce QCM automatiquement un certain temps <b>après la fin</b> de la formation
-            (évaluation à froid). Il arrive dans l'espace du stagiaire comme les autres QCM, mais
-            n'entre dans aucun parcours.</span>
-        </label>
-        {form.froid_actif && (
-          <>
-            <div className="row3">
-              <div className="field"><label>Délai après la fin</label>
-                <input className="inp" type="number" min="1" value={form.froid_decalage}
-                  onChange={set("froid_decalage")} placeholder="ex. 6" /></div>
-              <div className="field"><label>Unité</label>
-                <select value={form.froid_unite} onChange={set("froid_unite")}>
-                  <option value="jour">jours</option>
-                  <option value="mois">mois</option>
-                  <option value="annee">ans</option>
-                </select></div>
-            </div>
-            <div className="field"><label>Objet de l'e-mail de notification</label>
-              <input className="inp" value={form.froid_objet} onChange={set("froid_objet")}
-                placeholder="Votre avis, {Prénom} ?" /></div>
-            <div className="field"><label>Message de l'e-mail</label>
-              <textarea className="inp" rows={5} value={form.froid_corps} onChange={set("froid_corps")}
-                placeholder="Bonjour {Prénom}, quelques mois après votre formation {Formation}, nous aimerions votre retour…" /></div>
-            <p className="hint" style={{ margin: 0 }}>
-              Un bouton « Répondre au questionnaire » (lien direct, sans connexion) est ajouté au bas
-              de l'e-mail. Jetons : {"{Civilité} {Prénom} {Nom} {Organisme} {Formation} {Session} {Date de fin} {Date de début}"} — et {"{Lien QCM}"} pour poser le lien dans le texte.
-            </p>
-          </>
-        )}
       </Card>
 
       {form.questions.map((q, i) => (

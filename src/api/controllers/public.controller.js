@@ -350,7 +350,7 @@ const postNewsletterUnsub = async (req, res) => {
     }
 };
 
-/* ÉVALUATION À FROID (migration 219) — le lien DIRECT de l'e-mail : passer le QCM sans connexion.
+/* QCM PAR E-MAIL (migration 220) — le lien DIRECT d'un envoi programmé : passer le QCM sans connexion.
    Le jeton signé (lib/lienQcm.js) vise UNE instance (le generated_document du stagiaire). On RÉUTILISE
    `takeQuiz` / `submitQuiz` en leur donnant un `req` synthétique : l'organisme et le document viennent
    du jeton, et `qcmPublic` fait sauter le seul contrôle de PROPRIÉTÉ (le jeton EST l'autorisation). La
@@ -365,16 +365,16 @@ const prepublierQcm = (req) => {
     return t;
 };
 
-const getQcmFroidPage = async (req, res) => {
+const getQcmPublic = async (req, res) => {
     if (!prepublierQcm(req)) return res.status(404).json({ message: 'Lien invalide ou expiré.' });
     const { takeQuiz } = require('./quiz.controller.js');
     return takeQuiz(req, res);
 };
 
-const submitQcmFroid = async (req, res) => {
+const submitQcmPublic = async (req, res) => {
     if (!prepublierQcm(req)) return res.status(404).json({ message: 'Lien invalide ou expiré.' });
     const { submitQuiz } = require('./quiz.controller.js');
     return submitQuiz(req, res);
 };
 
-module.exports = { getSignPage, submitSign, getPvSignPage, submitPvSign, getNewsletterUnsub, postNewsletterUnsub, getQcmFroidPage, submitQcmFroid };
+module.exports = { getSignPage, submitSign, getPvSignPage, submitPvSign, getNewsletterUnsub, postNewsletterUnsub, getQcmPublic, submitQcmPublic };

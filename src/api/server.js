@@ -296,20 +296,6 @@ app.listen(port, () => {
     setTimeout(passerMails, 2 * 60 * 1000).unref?.();
     setInterval(passerMails, 30 * 60 * 1000).unref?.();
 
-    /* ÉVALUATIONS À FROID — pousser un QCM (et sa notification à lien direct) quelques mois après la
-       FIN de la formation (migration 219). Même cadence et même envoyeur que les envois programmés ;
-       l'anti-doublon est l'existence du QCM dans l'espace du stagiaire, et sans la colonne le passage
-       sort sans rien faire. Premier passage trois minutes après le démarrage. */
-    const { passerLesQcmFroids } = require('./lib/passageQcmFroid.js');
-    const passerFroids = () => passerLesQcmFroids({
-        conn: require('./config/database.js').promise(),
-        orgName: org.orgInfo().short_name || org.orgInfo().legal_name || null,
-        envoyer: construireEnvoyeur(),
-    }).then((r) => { if (r.qcm || r.envoyes || r.echecs) console.log(`[éval à froid] ${r.qcm} QCM poussé(s), ${r.envoyes} notif(s), ${r.echecs} échec(s)`); })
-        .catch((err) => console.error('Évaluations à froid :', err.message));
-    setTimeout(passerFroids, 3 * 60 * 1000).unref?.();
-    setInterval(passerFroids, 30 * 60 * 1000).unref?.();
-
     /* PROFILS DÉSACTIVÉS — un stagiaire qui a demandé la désactivation de son profil et ne s'est pas
        reconnecté depuis 15 SEMAINES voit ses données non essentielles supprimées et son accès coupé
        (migration 199, lib/purgeComptesDesactives.js). UNE FOIS PAR JOUR : le délai se compte en
