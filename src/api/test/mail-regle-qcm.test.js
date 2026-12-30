@@ -236,8 +236,10 @@ test('le contrôleur écrit quiz_id À PART et répond 503 sans la 220', () => {
 test('l\'aperçu d\'une règle rend {Lien QCM} (un lien d\'exemple libellé), pas un blanc', () => {
     const ctrl = sansCommentaires(lire(path.join(API, 'controllers', 'mailing.controller.js')));
     /* Sans valeur d'exemple, {Lien QCM} sortait VIDE à l'aperçu (relevé le 2026-12-30) : l'école
-       croyait le lien absent. L'aperçu d'une règle lui donne donc un lien d'exemple libellé. */
-    assert.match(ctrl, /'Lien QCM': lienQcmMarkdown\(lienQcmUrl\('apercu'\)\)/);
+       croyait le lien absent. L'aperçu lui donne donc un lien d'exemple libellé (constante partagée
+       avec l'aperçu d'un envoi de groupe et la relecture d'un envoi). */
+    assert.match(ctrl, /LIEN_QCM_EXEMPLE = lienQcmMarkdown\(lienQcmUrl\('apercu'\)\)/, 'un lien d’exemple libellé');
+    assert.match(ctrl, /'Lien QCM': LIEN_QCM_EXEMPLE/, 'posé dans les valeurs de l’aperçu');
 });
 
 test('l\'écran propose de joindre un QCM, avec le jeton {Lien QCM}', () => {

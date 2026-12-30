@@ -43,7 +43,8 @@ test("le serveur lit la civilité et la passe au message (envoi et copie école)
 
 test("l'écran propose {Civilité}, et le traite comme personnalisant", () => {
     const page = lire(path.join(UI, 'pages/Mailing.jsx'));
-    assert.match(page, /jetons=\{\["Civilité", "Prénom", "Nom", "Organisme"\]\}/, 'la barre d\'insertion propose {Civilité}');
+    /* La barre propose les quatre jetons d'identité — et {Lien QCM} en plus quand un QCM est joint. */
+    assert.match(page, /jetons=\{quizId \? \["Civilité", "Prénom", "Nom", "Organisme", "Lien QCM"\] : \["Civilité", "Prénom", "Nom", "Organisme"\]\}/, 'la barre d\'insertion propose {Civilité}');
     // Un message avec {Civilité} part UNE FOIS PAR PERSONNE (comme {Prénom}/{Nom}).
     assert.match(page, /\/\\\{\(Civilité\|Prénom\|Nom\)\\\}\//, '{Civilité} compte comme un jeton personnalisant');
 });
