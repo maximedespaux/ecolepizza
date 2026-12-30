@@ -236,6 +236,7 @@ const ACTION_LABEL = {
     'mail.modele': ['Texte d\'un e-mail automatique modifié', A],
     'mail.modele.defaut': ['E-mail automatique revenu au texte d\'origine', A],
     'mail.envoi': ['E-mail envoyé à un groupe', A],
+    'mail.envoi.suppression': ['Envoi de groupe retiré de l\'historique', A],
     'mail.regle': ['Envoi programmé enregistré', A],
     'mail.regle.suppression': ['Envoi programmé supprimé', A],
     'mail.image': ['Image ajoutée au mailing', A],

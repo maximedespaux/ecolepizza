@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   getOrganisation, updateOrganisation, getModelesMail, saveModeleMail, resetModeleMail,
-  apercuMail, destinatairesMail, envoyerMailGroupe, getEnvoisMail, getEnvoiMail, getSessions, getFormations,
+  apercuMail, destinatairesMail, envoyerMailGroupe, getEnvoisMail, getEnvoiMail, supprimerEnvoiMail, getSessions, getFormations,
   getReglesMail, creerRegleMail, modifierRegleMail, supprimerRegleMail,
   televerserImageMail, getImagesMail, supprimerImageMail, API_BASE_URL,
   getStagiaires, getCompanies,
@@ -432,6 +432,8 @@ export function Groupe({ onStatus }) {
   const [formations, setFormations] = useState([]);
   const [objet, setObjet] = useState("");
   const [corps, setCorps] = useState("");
+  const [quizzes, setQuizzes] = useState([]);   // les QCM joignables (actifs de l'organisme)
+  const [quizId, setQuizId] = useState("");      // le QCM joint à CET envoi, ou "" (aucun)
   const [cibles, setCibles] = useState(null);
   const [apercu, setApercu] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -442,7 +444,7 @@ export function Groupe({ onStatus }) {
   useEffect(() => {
     getSessions().then((r) => setSessions(r.data || [])).catch(() => {});
     getFormations().then((r) => setFormations(r.data || [])).catch(() => {});
-    getEnvoisMail().then((r) => setJournal(r.data || [])).catch(() => {});
+    getEnvoisMail().then((r) => { setJournal(r.data || []); setQuizzes(r.quizzes || []); }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -500,6 +502,18 @@ export function Groupe({ onStatus }) {
     finally { setVuBusy(false); }
   }
 
+  /* Retirer une ligne de l'historique : l'e-mail est parti, on n'efface que la trace. */
+  async function retirerEnvoi(e) {
+    if (!window.confirm(`Retirer « ${e.objet} » de l'historique ? L'e-mail est déjà parti ; on efface seulement la trace.`)) return;
+    onStatus(null);
+    try {
+      await supprimerEnvoiMail(e.id);
+      setJournal((j) => j.filter((x) => x.id !== e.id));
+      if (vu && vu.id === e.id) setVu(null);
+      onStatus({ type: "success", message: "Envoi retiré de l'historique." });
+    } catch (err) { onStatus({ type: "error", message: err.message }); }
+  }
+
   async function envoyer() {
     const n = retenus.length;
     if (!window.confirm(`Envoyer ce message à ${n} destinataire${n > 1 ? "s" : ""} ? L'envoi part tout de suite et ne se rattrape pas.`)) return;
@@ -522,20 +536,28 @@ export function Groupe({ onStatus }) {
         const representants = retenus.filter((d) => d.kind === "representant").map((d) => d.company_id);
         cible = representants.length ? { type: "choisis", stagiaires, representants } : { type: "stagiaires", ids: stagiaires };
       }
-      const r = await envoyerMailGroupe({ ...cible, objet, corps });
+      const r = await envoyerMailGroupe({ ...cible, objet, corps, quiz_id: quizId || null });
       const d = r.data;
       const comment = d.mode === "cci" ? " en un seul envoi, adresses masquées" : "";
+      /* LE QCM, DIT APRÈS : combien d'espaces l'ont reçu, et combien de destinataires n'avaient pas
+         de dossier (représentant, stagiaire jamais inscrit) — ils ont le mail, pas le lien. */
+      const qcm = d.qcm_poses
+        ? ` QCM posé dans ${d.qcm_poses} espace${d.qcm_poses > 1 ? "s" : ""}${d.qcm_sans_dossier ? ` (${d.qcm_sans_dossier} sans dossier, sans lien)` : ""}.`
+        : "";
       onStatus({ type: d.echecs ? "info" : "success",
         message: d.echecs
-          ? `${d.envoyes} envoyé(s), ${d.echecs} en échec — les adresses en échec sont à vérifier.`
-          : `${d.envoyes} destinataire(s)${comment}.${d.copie ? " Une copie est partie à l'école." : ""}` });
-      setObjet(""); setCorps(""); setApercu(null);
+          ? `${d.envoyes} envoyé(s), ${d.echecs} en échec — les adresses en échec sont à vérifier.${qcm}`
+          : `${d.envoyes} destinataire(s)${comment}.${d.copie ? " Une copie est partie à l'école." : ""}${qcm}` });
+      setObjet(""); setCorps(""); setApercu(null); setQuizId("");
       getEnvoisMail().then((x) => setJournal(x.data || [])).catch(() => {});
     } catch (e) { onStatus({ type: "error", message: e.message }); }
     finally { setBusy(false); }
   }
 
-  const pret = objet.trim() && corps.trim() && retenus.length > 0;
+  /* UN QCM JOINT EXIGE LE JETON {Lien QCM} : sans lui, le mail partirait sans moyen de répondre.
+     On bloque l'envoi côté écran (le serveur refuse aussi), et on le dit. */
+  const lienQcmManque = !!quizId && !/\{Lien QCM\}/.test(corps);
+  const pret = objet.trim() && corps.trim() && retenus.length > 0 && !lienQcmManque;
   /* COMMENT CE MESSAGE PARTIRA, dit AVANT de l'envoyer — et c'est le message lui-même qui décide.
      La même règle qu'au serveur : un texte qui porte {Prénom} ou {Nom} ne peut pas partir en une
      seule fois, puisqu'un envoi en copie cachée n'a qu'un seul corps pour tout le monde. */
@@ -674,7 +696,27 @@ export function Groupe({ onStatus }) {
           </p>
         )}
 
-        <BarreInsertion jetons={["Civilité", "Prénom", "Nom", "Organisme"]} onStatus={onStatus}
+        {/* JOINDRE UN QCM (facultatif) — il se matérialise dans l'espace de chaque stagiaire, comme
+            une règle programmée, et {Lien QCM} porte son lien de réponse. Aucune migration : réutilise
+            les QCM de l'organisme. Caché s'il n'y a aucun QCM. */}
+        {quizzes.length > 0 && (
+          <div className="field">
+            <label htmlFor="mail-quiz">Joindre un QCM (facultatif)</label>
+            <select id="mail-quiz" className="inp" value={quizId} onChange={(e) => setQuizId(e.target.value)}>
+              <option value="">Aucun QCM</option>
+              {quizzes.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+            </select>
+            {quizId && (
+              <p className="hint" style={{ margin: "6px 0 0" }}>
+                <Icon name="info" size={12} /> Le QCM se pose dans l'espace de chaque <b>stagiaire</b>
+                {" "}(rattaché à sa formation) ; placez <b>{"{Lien QCM}"}</b> dans le message pour le lien
+                de réponse. Un représentant d'entreprise ne le reçoit pas.
+              </p>
+            )}
+          </div>
+        )}
+
+        <BarreInsertion jetons={quizId ? ["Civilité", "Prénom", "Nom", "Organisme", "Lien QCM"] : ["Civilité", "Prénom", "Nom", "Organisme"]} onStatus={onStatus}
           corps={corps} onChangeCorps={setCorps} />
         <div className="field">
           <label htmlFor="mail-objet">Objet</label>
@@ -686,6 +728,12 @@ export function Groupe({ onStatus }) {
           <textarea id="mail-corps" className="inp" rows={8} value={corps} onChange={(e) => setCorps(e.target.value)} onKeyDown={insererTabulation}
             placeholder={"Bonjour {Prénom},\n\nVotre session démarre lundi à 9 h au 12 rue des Pizzaiolos.\n\nÀ lundi !"} />
         </div>
+        {lienQcmManque && (
+          <p className="hint" style={{ margin: "0 0 10px", color: "var(--red)" }}>
+            <Icon name="alert-triangle" size={12} /> Un QCM est joint : ajoutez le jeton <b>{"{Lien QCM}"}</b> dans
+            le message, sinon personne ne pourra y répondre.
+          </p>
+        )}
         {/* CE QUE LES DESTINATAIRES VERRONT LES UNS DES AUTRES : la question se pose avant
             l'envoi, jamais après. Un « Cc » n'existe pas ici — il exposerait l'adresse de chaque
             stagiaire à tous les autres. */}
@@ -731,6 +779,10 @@ export function Groupe({ onStatus }) {
                     {e.echecs > 0 && <> · {e.echecs} en échec</>}</span>
                   {e.par && <span className="hint">· {e.par}</span>}
                   <Icon name="eye" size={12} className="mail-journal-voir" />
+                </button>
+                <button type="button" className="mail-journal-suppr" onClick={() => retirerEnvoi(e)}
+                  title="Retirer de l'historique" aria-label={`Retirer « ${e.objet} » de l'historique`}>
+                  <Icon name="trash" size={13} />
                 </button>
               </li>
             ))}

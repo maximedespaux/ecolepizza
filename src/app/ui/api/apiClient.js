@@ -944,6 +944,10 @@ export function getEnvoisMail() {
 export function getEnvoiMail(id) {
   return request(`/mailing/envois/${id}`);
 }
+/* Retirer une ligne de l'historique des envois : l'e-mail est parti, on n'efface que la trace. */
+export function supprimerEnvoiMail(id) {
+  return request(`/mailing/envois/${id}`, { method: "DELETE" });
+}
 /* ENVOIS PROGRAMMÉS (migration 179) : « 3 mois après la fin de la session ». La réponse porte
    aussi le VOCABULAIRE (déclencheurs, unités, jetons) — l'écran ne tient pas une seconde liste
    qui finirait par diverger de celle du serveur. */

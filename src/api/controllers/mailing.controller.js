@@ -11,7 +11,8 @@ const { JETONS_REGLE } = require('../lib/passageMailsProgrammes.js');
 /* Les règles déclenchées par un document + le ciblage stagiaire/entreprise (migration 196). */
 const { DECLENCHEURS_DOC, DECLENCHEURS_REMISE, DESTINATAIRES, estDeclencheurEvenement } = require('../lib/reglesDocument.js');
 const { colonneExiste, tableExiste } = require('../lib/colonnes.js');
-const { lienQcmUrl, lienQcmMarkdown } = require('../lib/lienQcm.js');
+const { signerLienQcm, lienQcmUrl, lienQcmMarkdown } = require('../lib/lienQcm.js');
+const { materialiserQcm } = require('../lib/materialiserQcm.js');
 const modeles = require('../lib/mailTemplates.js');
 
 /**
@@ -36,6 +37,14 @@ const sansTable = (err) => err && (err.code === 'ER_NO_SUCH_TABLE' || err.code =
 /* Un envoi à un groupe reste un geste humain : au-delà, c'est une campagne, et ce n'est pas ce
    que cet écran promet (ni ce que le SMTP de l'école encaisse d'un coup). */
 const MAX_DESTINATAIRES = 200;
+/* LES JETONS D'UN ENVOI DE GROUPE : les quatre d'identité + {Lien QCM}, facultatif, qui se résout
+   quand on JOINT un QCM à l'envoi (il se matérialise alors dans l'espace de chaque stagiaire, comme
+   une règle programmée). Sans QCM joint, le jeton reste connu mais vide. */
+const JETONS_ENVOI = [...JETONS_GROUPE, 'Lien QCM'];
+/* Un lien d'EXEMPLE pour l'aperçu et la relecture d'un envoi : {Lien QCM} n'est vraiment posé qu'à
+   l'envoi (il vise une instance matérialisée), donc on montre où tombe « Répondre au questionnaire »
+   plutôt qu'un blanc. */
+const LIEN_QCM_EXEMPLE = lienQcmMarkdown(lienQcmUrl('apercu'));
 
 /* ── LES IMAGES D'UN MESSAGE (migration 180) ────────────────────────────────────────────────
    Le texte porte des marqueurs `![légende](image:<id>)` ; on charge les images citées, et elles
@@ -165,7 +174,7 @@ const apercu = async (req, res) => {
        l'aperçu d'une règle qui porte {Document} répondait « jeton inconnu », et l'école, qui venait
        d'y glisser une image, croyait l'image en cause. */
     const estRegle = b.contexte === 'regle';
-    const lu = lireEnvoiGroupe(b, estRegle ? JETONS_REGLE : JETONS_GROUPE);
+    const lu = lireEnvoiGroupe(b, estRegle ? JETONS_REGLE : JETONS_ENVOI);
     if (lu.erreur) return res.status(422).json({ message: lu.erreur });
     const valeurs = estRegle
         ? { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza',
@@ -174,8 +183,10 @@ const apercu = async (req, res) => {
             /* {Lien QCM} (220) n'est rempli qu'à l'envoi (il vise une vraie instance matérialisée) : à
                l'aperçu, un lien d'EXEMPLE pour que l'école VOIE où tombe « Répondre au questionnaire »,
                au lieu d'un blanc qui laisse croire que le lien manque. */
-            'Lien QCM': lienQcmMarkdown(lienQcmUrl('apercu')) }
-        : { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza' };
+            'Lien QCM': LIEN_QCM_EXEMPLE }
+        : { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza',
+            /* Un envoi de groupe peut AUSSI joindre un QCM : même lien d'exemple à l'aperçu. */
+            'Lien QCM': LIEN_QCM_EXEMPLE };
     /* `pourApercu` : les images entrent dans le HTML en `data:`. L'aperçu vit dans une iframe en
        bac à sable — sans origine ni cookie, elle ne peut rien aller chercher à l'API. */
     const images = await chargerImages(db.promise(), req.user.organization_id, lu.valeurs.corps);
@@ -384,6 +395,33 @@ const getDestinataires = async (req, res) => {
 };
 
 /**
+ * UN DOSSIER PAR STAGIAIRE — pour matérialiser un QCM joint à un envoi de groupe.
+ *
+ * Un destinataire d'envoi de groupe est une PERSONNE (dédoublonnée), pas un dossier ; or un QCM se
+ * pose dans l'espace d'un DOSSIER (`document_formation` → `enrollment`). On choisit donc, par
+ * stagiaire : le dossier de la SESSION visée si l'envoi cible une session, celui de la FORMATION
+ * visée s'il cible une formation, sinon le dossier le PLUS RÉCENT (sa formation du moment, par la
+ * date de début de session). Un stagiaire sans aucun dossier — et un représentant d'entreprise —
+ * n'en reçoit pas : il n'a pas d'espace de formation où poser le QCM.
+ */
+async function dossiersParStagiaire(conn, orgId, learnerIds, { sessionId, programId } = {}) {
+    if (!learnerIds.length) return new Map();
+    const where = ['e.organization_id = ?', 'e.learner_id IN (?)'];
+    const params = [orgId, learnerIds];
+    if (sessionId) { where.push('e.session_id = ?'); params.push(sessionId); }
+    else if (programId) { where.push('s.program_id = ?'); params.push(programId); }
+    const [rows] = await conn.query(
+        `SELECT e.learner_id, e.id AS enrollment_id
+           FROM enrollment e JOIN training_session s ON s.id = e.session_id
+          WHERE ${where.join(' AND ')}
+          ORDER BY s.start_date DESC, e.id DESC`, params);
+    /* Le premier par stagiaire gagne (tri décroissant = le plus récent). */
+    const m = new Map();
+    for (const r of rows) if (!m.has(r.learner_id)) m.set(r.learner_id, r.enrollment_id);
+    return m;
+}
+
+/**
  * POST /api/mailing/envoi — écrire à un groupe, une fois.
  *
  * ENVOI SÉQUENTIEL, ET ASSUMÉ. Trente e-mails partent en quelques secondes ; le parallélisme
@@ -394,8 +432,16 @@ const getDestinataires = async (req, res) => {
 const envoyerGroupe = async (req, res) => {
     const orgId = req.user.organization_id;
     const b = req.body || {};
-    const lu = lireEnvoiGroupe(b);
+    const lu = lireEnvoiGroupe(b, JETONS_ENVOI);
     if (lu.erreur) return res.status(422).json({ message: lu.erreur });
+    /* ON PEUT JOINDRE UN QCM (comme une règle programmée) : il se matérialise dans l'espace de
+       chaque stagiaire et {Lien QCM} porte son lien de réponse. Si un QCM est joint, le jeton est
+       EXIGÉ — sans lui, le mail partirait sans moyen de répondre. Aucune migration : on réutilise
+       `generated_document`/`document_formation`, qui existent de longue date. */
+    const quizId = b.quiz_id ? String(b.quiz_id) : null;
+    if (quizId && !/\{\s*Lien QCM\s*\}/.test(`${lu.valeurs.objet}\n${lu.valeurs.corps}`)) {
+        return res.status(422).json({ message: 'Un QCM est joint : placez le jeton {Lien QCM} dans le message pour que chacun puisse répondre.' });
+    }
     if (!envoiPossible()) return res.status(409).json({ message: 'Aucun SMTP configuré : rien ne peut partir.' });
     try {
         const conn = db.promise();
@@ -406,6 +452,23 @@ const envoyerGroupe = async (req, res) => {
             return res.status(422).json({ message: `Un envoi porte ${MAX_DESTINATAIRES} destinataires au plus.` });
         }
 
+        /* LE QCM JOINT : on vérifie qu'il est de l'organisme et actif AVANT d'envoyer (un refus
+           net vaut mieux qu'un lien vide chez tout le monde), puis on résout un dossier par
+           stagiaire pour l'y matérialiser. Un envoi ciblé session/formation donne le dossier exact ;
+           sinon on prend le plus récent. */
+        let dossiers = new Map();
+        if (quizId) {
+            const [[q]] = await conn.query(
+                'SELECT id FROM quiz WHERE id = ? AND organization_id = ? AND active = 1', [quizId, orgId]);
+            if (!q) return res.status(422).json({ message: 'QCM introuvable (ou inactif).' });
+            const idsStag = avec
+                .filter((l) => (l.kind || 'stagiaire') === 'stagiaire' && !String(l.id).startsWith('rep:'))
+                .map((l) => l.id);
+            const scope = b.type === 'session' ? { sessionId: b.id }
+                : b.type === 'formation' ? { programId: b.id } : {};
+            dossiers = await dossiersParStagiaire(conn, orgId, idsStag, scope);
+        }
+
         const o = orgContext.orgInfo();
         const orgName = o.short_name || o.legal_name || null;
         const adresseEcole = o.email || null;
@@ -414,6 +477,9 @@ const envoyerGroupe = async (req, res) => {
         const images = await chargerImages(conn, orgId, lu.valeurs.corps);
         let envoyes = 0;
         let echecs = 0;
+        let qcmPoses = 0;        // QCM matérialisés (un par stagiaire joignable)
+        let qcmSansDossier = 0;  // stagiaires visés sans aucun dossier → pas de lien
+        let premierLien = '';    // le 1er lien posé, pour l'exemplaire de l'école
 
         /* UN MESSAGE PAR PERSONNE, ET C'EST LE SEUL MODE (revenu au 2026-09-23 après essai).
            Un envoi unique en copie cachée avait été écrit : il interdit toute personnalisation —
@@ -421,8 +487,24 @@ const envoyerGroupe = async (req, res) => {
            boucle : chacun reçoit SON message. Personne ne voit l'adresse d'un autre, puisque
            personne ne partage d'enveloppe. */
         for (const l of avec) {
+            /* LE QCM, PAR STAGIAIRE : on le matérialise dans SON espace (idempotent) et on en tire
+               SON lien. Un représentant, ou un stagiaire sans dossier, n'en reçoit pas — {Lien QCM}
+               reste vide pour lui (le mail part quand même). */
+            let lienQcm = '';
+            if (quizId && (l.kind || 'stagiaire') === 'stagiaire') {
+                const enrId = dossiers.get(l.id);
+                const docId = enrId ? await materialiserQcm(conn, { quizId, enrollmentId: enrId, learnerId: l.id, orgId }) : null;
+                if (docId) {
+                    lienQcm = lienQcmMarkdown(lienQcmUrl(signerLienQcm(docId, orgId)));
+                    qcmPoses += 1;
+                    if (!premierLien) premierLien = lienQcm;
+                } else {
+                    qcmSansDossier += 1;
+                }
+            }
             const valeurs = {
                 'Civilité': l.civility || '', 'Prénom': l.first_name || '', Nom: l.last_name || '', Organisme: orgName || 'École Pizza',
+                'Lien QCM': lienQcm,
             };
             const { subject, html } = modeles.messageGroupeEmail({
                 objet: rendre(lu.valeurs.objet, valeurs),
@@ -443,7 +525,9 @@ const envoyerGroupe = async (req, res) => {
            exemplaire, annoncé pour ce qu'il est — sans quoi il se lirait comme un message qui lui
            est adressé. */
         if (adresseEcole && envoyes > 0) {
-            const valeurs = { 'Civilité': avec[0].civility || '', 'Prénom': avec[0].first_name || '', Nom: avec[0].last_name || '', Organisme: orgName || 'École Pizza' };
+            const valeurs = { 'Civilité': avec[0].civility || '', 'Prénom': avec[0].first_name || '', Nom: avec[0].last_name || '', Organisme: orgName || 'École Pizza',
+                /* L'exemplaire de l'école montre un vrai lien (le 1er posé), pas un blanc. */
+                'Lien QCM': premierLien };
             const entete = '<p style="margin:0 0 14px;padding:10px 12px;background:#f7f8fb;border:1px solid #e6e8ee;'
                 + `border-radius:8px;font-size:13px;color:#5e5e68">Copie de l’envoi à ${envoyes} destinataire`
                 + `${envoyes > 1 ? 's' : ''} — ${cible || 'groupe'}. Chacun a reçu ce message avec ses propres informations.</p>`;
@@ -471,7 +555,8 @@ const envoyerGroupe = async (req, res) => {
             journalise = false;
         }
         logAudit(req, 'mail.envoi', 'MailEnvoi', null);
-        res.json({ data: { envoyes, echecs, cible, journalise, copie: !!adresseEcole } });
+        res.json({ data: { envoyes, echecs, cible, journalise, copie: !!adresseEcole,
+            qcm_poses: qcmPoses, qcm_sans_dossier: qcmSansDossier } });
     } catch (err) {
         console.error('Erreur envoi groupe :', err);
         res.status(500).json({ error: 'Internal Server Error' });
@@ -488,9 +573,19 @@ const getEnvois = async (req, res) => {
                FROM mail_envoi e LEFT JOIN user u ON u.id = e.envoye_par
               WHERE e.organization_id = ? ORDER BY e.created_at DESC LIMIT 30`,
             [req.user.organization_id]);
-        res.json({ data: rows });
+        /* LES QCM À JOINDRE, pour « Écrire à un groupe » : l'écran peut attacher un QCM à un envoi
+           ponctuel, pas seulement à une règle. Pas de migration en jeu ici (le QCM se matérialise à
+           l'envoi) — on sert juste la liste des QCM actifs de l'organisme. */
+        let quizzes = [];
+        try {
+            const [qz] = await db.promise().query(
+                'SELECT id, title FROM quiz WHERE organization_id = ? AND active = 1 ORDER BY title',
+                [req.user.organization_id]);
+            quizzes = qz;
+        } catch { quizzes = []; }
+        res.json({ data: rows, quizzes });
     } catch (err) {
-        if (sansTable(err)) return res.json({ data: [], message: MIGRATION });
+        if (sansTable(err)) return res.json({ data: [], quizzes: [], message: MIGRATION });
         console.error('Erreur historique mailing :', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
@@ -535,7 +630,10 @@ const getEnvoi = async (req, res) => {
         }
 
         const orgName = orgContext.orgInfo().short_name || orgContext.orgInfo().legal_name || null;
-        const valeurs = { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza' };
+        /* {Lien QCM} relu avec un lien d'exemple (un envoi a pu joindre un QCM) : chacun a reçu le
+           sien, le journal n'en garde pas la copie nominative. */
+        const valeurs = { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza',
+            'Lien QCM': LIEN_QCM_EXEMPLE };
         const images = await chargerImages(db.promise(), req.user.organization_id, e.corps);
         const rendu = modeles.messageGroupeEmail({
             objet: rendre(e.objet, valeurs),
@@ -550,6 +648,28 @@ const getEnvoi = async (req, res) => {
     } catch (err) {
         if (sansTable(err)) return res.status(503).json({ message: MIGRATION });
         console.error('Erreur lecture envoi mailing :', err);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+/**
+ * DELETE /api/mailing/envois/:id — retirer une ligne de l'historique des envois de groupe.
+ *
+ * NE RATTRAPE RIEN : l'e-mail est parti, on n'efface que la TRACE (la carte « Déjà envoyés »).
+ * `mail_envoi` ne sert à aucun anti-doublon (les règles programmées ont `mail_regle_envoi`) : la
+ * retirer n'a donc aucun effet de bord sur un envoi futur. On journalise la suppression — c'est la
+ * trace qui remplace la trace. Bornée à l'organisme ; 404 si elle n'existe pas (ou n'est pas à lui).
+ */
+const supprimerEnvoi = async (req, res) => {
+    try {
+        const [r] = await db.promise().query('DELETE FROM mail_envoi WHERE id = ? AND organization_id = ?',
+            [req.params.id, req.user.organization_id]);
+        if (!r.affectedRows) return res.status(404).json({ message: 'Envoi introuvable.' });
+        logAudit(req, 'mail.envoi.suppression', 'MailEnvoi', req.params.id);
+        res.json({ data: { id: req.params.id } });
+    } catch (err) {
+        if (sansTable(err)) return res.status(503).json({ message: MIGRATION });
+        console.error('Erreur suppression envoi mailing :', err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 };
@@ -962,8 +1082,8 @@ const apercuSignature = (req, res) => {
     res.json({ data: { html } });
 };
 
-module.exports = { getModeles, saveModele, resetModele, apercu, getDestinataires, envoyerGroupe, getEnvois, getEnvoi,
+module.exports = { getModeles, saveModele, resetModele, apercu, getDestinataires, envoyerGroupe, getEnvois, getEnvoi, supprimerEnvoi,
     getRegles, creerRegle, modifierRegle, supprimerRegle,
     televerserImage, listerImages, servirImage, supprimerImage, chargerImages, piecesImages,
     getSignature, saveSignature, apercuSignature,
-    resoudreCibles, MAX_DESTINATAIRES, MIGRATION, JETONS_GROUPE };
+    resoudreCibles, dossiersParStagiaire, MAX_DESTINATAIRES, MIGRATION, JETONS_GROUPE, JETONS_ENVOI };
