@@ -11,6 +11,7 @@ const { JETONS_REGLE } = require('../lib/passageMailsProgrammes.js');
 /* Les règles déclenchées par un document + le ciblage stagiaire/entreprise (migration 196). */
 const { DECLENCHEURS_DOC, DECLENCHEURS_REMISE, DESTINATAIRES, estDeclencheurEvenement } = require('../lib/reglesDocument.js');
 const { colonneExiste, tableExiste } = require('../lib/colonnes.js');
+const { lienQcmUrl, lienQcmMarkdown } = require('../lib/lienQcm.js');
 const modeles = require('../lib/mailTemplates.js');
 
 /**
@@ -169,7 +170,11 @@ const apercu = async (req, res) => {
     const valeurs = estRegle
         ? { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza',
             Formation: 'Pizzaïolo Niveau I', Session: 'RS7404 du 18/05/2026',
-            'Date de début': '18/05/2026', 'Date de fin': '22/05/2026', Document: 'Convention de formation' }
+            'Date de début': '18/05/2026', 'Date de fin': '22/05/2026', Document: 'Convention de formation',
+            /* {Lien QCM} (220) n'est rempli qu'à l'envoi (il vise une vraie instance matérialisée) : à
+               l'aperçu, un lien d'EXEMPLE pour que l'école VOIE où tombe « Répondre au questionnaire »,
+               au lieu d'un blanc qui laisse croire que le lien manque. */
+            'Lien QCM': lienQcmMarkdown(lienQcmUrl('apercu')) }
         : { 'Civilité': 'Madame', 'Prénom': 'Camille', Nom: 'BERGER', Organisme: orgName || 'École Pizza' };
     /* `pourApercu` : les images entrent dans le HTML en `data:`. L'aperçu vit dans une iframe en
        bac à sable — sans origine ni cookie, elle ne peut rien aller chercher à l'API. */

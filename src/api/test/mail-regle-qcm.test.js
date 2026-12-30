@@ -28,7 +28,7 @@ const sansCommentaires = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
 
 const jwt = require('jsonwebtoken');
-const { signerLienQcm, verifierLienQcm, lienQcmUrl } = require('../lib/lienQcm.js');
+const { signerLienQcm, verifierLienQcm, lienQcmUrl, lienQcmMarkdown } = require('../lib/lienQcm.js');
 const { materialiserQcm } = require('../lib/materialiserQcm.js');
 const { lireRegle } = require('../lib/mailsProgrammes.js');
 const { passerLesReglesMail, JETONS_REGLE } = require('../lib/passageMailsProgrammes.js');
@@ -38,6 +38,8 @@ test('le lien signé ouvre CE QCM — et un jeton d\'un autre usage est refusé'
     const token = signerLienQcm('doc-42', 'org-1');
     assert.deepStrictEqual(verifierLienQcm(token), { documentId: 'doc-42', orgId: 'org-1' });
     assert.strictEqual(lienQcmUrl(token), `https://impastio.com/qcm/${token}`);
+    /* {Lien QCM} rend un lien SOUS UN LIBELLÉ (Markdown), pas l'URL brute (un JWT de ~200 car.). */
+    assert.strictEqual(lienQcmMarkdown('https://x/qcm/t'), '[Répondre au questionnaire](https://x/qcm/t)');
 
     /* Un jeton valide MAIS d'un autre « but » (session, désinscription…) ne doit PAS ouvrir le QCM :
        c'est le `p` gravé qui l'empêche. */
@@ -154,7 +156,9 @@ test('une règle qui joint un QCM le matérialise et pose {Lien QCM} dans le mai
     assert.strictEqual(conn.generated[0][3], 'q1', 'le bon QCM');
     assert.strictEqual(conn.generated[0][2], 'le1', 'le bon stagiaire');
     assert.deepStrictEqual(conn.docForm[0], [conn.generated[0][0], 'e1'], 'rattaché au dossier');
-    // Le mail porte le lien signé, résolu depuis {Lien QCM}.
+    // Le mail porte le lien signé, résolu depuis {Lien QCM} — sous un libellé, pas l'URL brute.
+    assert.match(envoyes[0].corps, /\[Répondre au questionnaire\]\(https:\/\/impastio\.com\/qcm\//,
+        'le lien est libellé « Répondre au questionnaire », pas une URL brute de ~200 caractères');
     const m = /(https:\/\/impastio\.com\/qcm\/[\w.-]+)/.exec(envoyes[0].corps);
     assert.ok(m, 'le corps contient le lien direct du QCM');
     // Et ce lien vise bien le document matérialisé.
@@ -227,6 +231,13 @@ test('le contrôleur écrit quiz_id À PART et répond 503 sans la 220', () => {
     assert.match(ctrl, /ecrireQuizRegle/, 'écriture à part (comme ecrireFormations)');
     assert.match(ctrl, /colonneExiste\(conn, 'mail_regle', 'quiz_id'\)/, 'tolérance : sonde la colonne');
     assert.match(ctrl, /quiz_dispo: aQuiz/, 'l’écran sait si la 220 est jouée');
+});
+
+test('l\'aperçu d\'une règle rend {Lien QCM} (un lien d\'exemple libellé), pas un blanc', () => {
+    const ctrl = sansCommentaires(lire(path.join(API, 'controllers', 'mailing.controller.js')));
+    /* Sans valeur d'exemple, {Lien QCM} sortait VIDE à l'aperçu (relevé le 2026-12-30) : l'école
+       croyait le lien absent. L'aperçu d'une règle lui donne donc un lien d'exemple libellé. */
+    assert.match(ctrl, /'Lien QCM': lienQcmMarkdown\(lienQcmUrl\('apercu'\)\)/);
 });
 
 test('l\'écran propose de joindre un QCM, avec le jeton {Lien QCM}', () => {
