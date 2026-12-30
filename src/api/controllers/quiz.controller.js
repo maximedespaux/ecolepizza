@@ -8,6 +8,8 @@ const { compterMots, motsMaxDe, reponseLibreDisponible, CARACTERES_MAX } = requi
 const { declencherPuisOublier } = require('../lib/crochetMailsDocument.js');
 // Un QCM peut servir à PLUSIEURS formations (migration 163) : toute lecture du rattachement passe par là.
 const { formationsDesQcm, jourPour, formationsDemandees, enregistrerFormations } = require('../lib/qcmFormations.js');
+// Évaluation à froid (migration 219) : les jetons autorisés dans l'e-mail de notification.
+const { JETONS_FROID } = require('../lib/passageQcmFroid.js');
 
 const STAFF = ['SUPER_ADMIN', 'ADMIN_ORGANISME', 'SECRETARIAT', 'FORMATEUR'];
 const GRID_TYPES = new Set(['GRID_SINGLE', 'GRID_MULTI']);
@@ -186,11 +188,56 @@ const listQuizzes = async (req, res) => {
 };
 
 /** GET /api/quizzes/:id — QCM complet (questions + options avec réponses). */
+/* ÉVALUATION À FROID (migration 219) — lue depuis le corps du QCM, bornée, puis écrite À PART. Le
+   déclencheur est TOUJOURS « fin de session, après » : une éval à froid ne se conçoit pas autrement.
+   On ne garde donc que le décalage, l'unité, et l'e-mail de notification. */
+const UNITES_FROID = new Set(['jour', 'mois', 'annee']);
+const MAX_FROID = { jour: 730, mois: 60, annee: 5 };
+
+function lireFroid(b = {}) {
+    if (!b.froid_actif) return { valeurs: { actif: false } };
+    const unite = UNITES_FROID.has(b.froid_unite) ? b.froid_unite : 'mois';
+    const decalage = Math.max(1, Math.round(Number(b.froid_decalage) || 0));
+    if (decalage > MAX_FROID[unite]) {
+        const mot = unite === 'jour' ? 'jours' : unite === 'mois' ? 'mois' : 'ans';
+        return { erreur: `Le délai de l’évaluation à froid ne peut pas dépasser ${MAX_FROID[unite]} ${mot}.` };
+    }
+    const objet = String(b.froid_objet == null ? '' : b.froid_objet).replace(/\s+/g, ' ').trim().slice(0, 200);
+    const corps = String(b.froid_corps == null ? '' : b.froid_corps).replace(/\r\n?/g, '\n').trim().slice(0, 4000);
+    if (!objet) return { erreur: 'L’objet de l’e-mail d’évaluation à froid est obligatoire.' };
+    if (!corps) return { erreur: 'Écrivez le message d’évaluation à froid qui partira.' };
+    const connus = new Set(JETONS_FROID);
+    const inconnu = [...(objet.match(/\{[^{}]+\}/g) || []), ...(corps.match(/\{[^{}]+\}/g) || [])]
+        .map((j) => j.slice(1, -1).trim()).find((j) => !connus.has(j));
+    if (inconnu) return { erreur: `Le jeton {${inconnu}} n’existe pas. Disponibles : ${JETONS_FROID.map((j) => `{${j}}`).join(', ')}.` };
+    return { valeurs: { actif: true, decalage, unite, objet, corps } };
+}
+
+/* Écrit les colonnes d'éval à froid À PART (migration 219), tolérant : sans la colonne, rend false
+   (le reste du QCM est enregistré quand même). `froid_depuis` est posé au PREMIER passage à l'actif
+   et conservé ensuite (COALESCE) — c'est le garde-fou qui empêche d'arroser le passé ; désactiver
+   l'efface, pour qu'une réactivation reparte d'aujourd'hui. */
+async function ecrireFroid(conn, quizId, froid) {
+    if (!(await colonneExiste(conn, 'quiz', 'froid_decalage'))) return false;
+    if (!froid.actif) {
+        await conn.query(
+            'UPDATE quiz SET froid_decalage = NULL, froid_unite = NULL, froid_objet = NULL, froid_corps = NULL, froid_depuis = NULL WHERE id = ?',
+            [quizId]);
+        return true;
+    }
+    await conn.query(
+        `UPDATE quiz SET froid_decalage = ?, froid_unite = ?, froid_objet = ?, froid_corps = ?,
+                froid_depuis = COALESCE(froid_depuis, CURDATE()) WHERE id = ?`,
+        [froid.decalage, froid.unite, froid.objet, froid.corps, quizId]);
+    return true;
+}
+
 const getQuiz = async (req, res) => {
     try {
         const conn = db.promise();
         const [[quiz]] = await conn.query('SELECT * FROM quiz WHERE id = ? AND organization_id = ?', [req.params.id, req.user.organization_id]);
         if (!quiz) return res.status(404).json({ message: 'QCM introuvable' });
+        const froidDispo = await colonneExiste(conn, 'quiz', 'froid_decalage'); // migration 219
         let questions;
         const motsMaxCol = await colonneOuNull(conn, 'quiz_question', 'max_words'); // migration 164
         try {
@@ -212,7 +259,7 @@ const getQuiz = async (req, res) => {
         // Les formations cochées dans l'éditeur, avec le jour propre à chacune (null = jour du QCM).
         const formations = ((await formationsDesQcm(conn, req.user.organization_id, [quiz.id])).get(quiz.id) || [])
             .map((l) => ({ program_id: l.program_id, day: l.day }));
-        res.json({ data: { ...quiz, formations, questions: questions.map((q) => ({ ...q, options: byQ[q.id] || [], rows: rowsByQ[q.id] || [] })) } });
+        res.json({ data: { ...quiz, formations, froid_dispo: froidDispo, questions: questions.map((q) => ({ ...q, options: byQ[q.id] || [], rows: rowsByQ[q.id] || [] })) } });
     } catch (err) {
         console.error('Erreur lecture QCM :', err);
         res.status(500).json({ error: 'Internal Server Error' });
@@ -258,6 +305,15 @@ const saveQuiz = async (req, res) => {
         const conn = db.promise();
         const [[quiz]] = await conn.query('SELECT id FROM quiz WHERE id = ? AND organization_id = ?', [req.params.id, req.user.organization_id]);
         if (!quiz) return res.status(404).json({ message: 'QCM introuvable' });
+
+        /* ÉVALUATION À FROID (migration 219), validée AVANT toute écriture : un jeton inconnu ou un
+           délai hors bornes ne doit rien laisser à moitié enregistré. Et si l'école l'ACTIVE sans la
+           migration, on le dit (503) plutôt que de l'enregistrer en silence et sans effet. */
+        const froid = lireFroid(b);
+        if (froid.erreur) return res.status(422).json({ error: froid.erreur });
+        if (froid.valeurs.actif && !(await colonneExiste(conn, 'quiz', 'froid_decalage'))) {
+            return res.status(503).json({ error: 'L’évaluation à froid demande la migration 219 : jouez-la, puis enregistrez de nouveau. Rien n’a été modifié.' });
+        }
 
         /* RÉPONSE LIBRE : REFUSÉE TANT QUE LA MIGRATION 164 N'EST PAS JOUÉE, et AVANT toute écriture.
            Un ENUM qui ne connaît pas `TEXT` ne le refuse pas forcément : hors mode strict, MariaDB range
@@ -417,6 +473,9 @@ const saveQuiz = async (req, res) => {
         if (gardees.length) await conn.query('DELETE FROM quiz_question WHERE quiz_id = ? AND id NOT IN (?)', [req.params.id, gardees]);
         else await conn.query('DELETE FROM quiz_question WHERE quiz_id = ?', [req.params.id]);
 
+        // Éval à froid (migration 219) : écrite À PART, tolérante (sans la colonne, le reste tient).
+        await ecrireFroid(conn, req.params.id, froid.valeurs);
+
         logAudit(req, 'quiz.save', 'Quiz', req.params.id);
         res.json({ success: true, message: 'QCM enregistré', ...(avertissement ? { avertissement } : {}) });
     } catch (err) {
@@ -529,7 +588,7 @@ const deleteQuiz = async (req, res) => {
 /* ------------------------------ Passage (stagiaire) ------------------------------ */
 
 // Résout le QCM rattaché à un document (via quiz_id), avec vérif d'accès.
-async function quizForDocument(conn, documentId, user) {
+async function quizForDocument(conn, documentId, user, { estPublic = false } = {}) {
     const [[doc]] = await conn.query(
         `SELECT d.id, d.organization_id, d.quiz_id, d.status, l.user_id
          FROM generated_document d LEFT JOIN learner l ON l.id = d.learner_id
@@ -537,8 +596,14 @@ async function quizForDocument(conn, documentId, user) {
         [documentId, user.organization_id]
     );
     if (!doc) return { error: 404, message: 'Document introuvable' };
-    const isOwner = doc.user_id && doc.user_id === user.id;
-    if (!isOwner && !STAFF.includes(user.role)) return { error: 403, message: 'Accès refusé' };
+    /* La route PUBLIQUE (lien direct d'évaluation à froid, migration 219) est autorisée par son JETON
+       SIGNÉ, pas par une session : le jeton vise CE document, et il peut n'y avoir AUCUN compte
+       derrière (un stagiaire qui ne se connecte pas six mois après). On saute donc le contrôle de
+       PROPRIÉTÉ — jamais le cloisonnement par ORGANISME, qui reste dans le WHERE ci-dessus. */
+    if (!estPublic) {
+        const isOwner = doc.user_id && doc.user_id === user.id;
+        if (!isOwner && !STAFF.includes(user.role)) return { error: 403, message: 'Accès refusé' };
+    }
     if (!doc.quiz_id) return { error: 404, message: 'Aucun QCM pour ce document' };
 
     const [[quiz]] = await conn.query('SELECT * FROM quiz WHERE id = ? AND organization_id = ?', [doc.quiz_id, user.organization_id]);
@@ -606,7 +671,7 @@ function buildReview(questions, optsByQ, selByQ, rowsByQ = {}) {
 const takeQuiz = async (req, res) => {
     try {
         const conn = db.promise();
-        const r = await quizForDocument(conn, req.params.documentId, req.user);
+        const r = await quizForDocument(conn, req.params.documentId, req.user, { estPublic: !!req.qcmPublic });
         if (r.error) return res.status(r.error).json({ message: r.message });
         let questions;
         const motsMaxCol = await colonneOuNull(conn, 'quiz_question', 'max_words'); // migration 164
@@ -661,7 +726,7 @@ const submitQuiz = async (req, res) => {
     const answers = (req.body && req.body.answers) || {};
     try {
         const conn = db.promise();
-        const r = await quizForDocument(conn, req.params.documentId, req.user);
+        const r = await quizForDocument(conn, req.params.documentId, req.user, { estPublic: !!req.qcmPublic });
         if (r.error) return res.status(r.error).json({ message: r.message });
         const graded = r.quiz.kind === 'GRADED';
 

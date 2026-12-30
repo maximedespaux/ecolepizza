@@ -765,6 +765,9 @@ export function submitPublicPvSign(token, payload) { return request(`/public/pv-
 /** Désinscription PUBLIQUE de la newsletter (lien au bas de chaque e-mail, sans compte). */
 export function getDesinscriptionNewsletter(token) { return request(`/public/newsletter/${token}`, { silent: true }); }
 export function desinscrireNewsletter(token) { return request(`/public/newsletter/${token}`, { method: "POST" }); }
+/** Évaluation à froid PUBLIQUE (migration 219) : passer et rendre le QCM par son lien signé, sans compte. */
+export function takeQcmPublic(token) { return request(`/public/qcm/${token}`, { silent: true }); }
+export function submitQcmPublic(token, answers) { return request(`/public/qcm/${token}`, { method: "POST", body: JSON.stringify({ answers }) }); }
 
 // --- Formations ---
 export function getFormations() {

@@ -28,6 +28,7 @@ import EntrepriseDetail from "./pages/EntrepriseDetail.jsx";
 import SignerPublic from "./pages/SignerPublic.jsx";
 import SignerPvPublic from "./pages/SignerPvPublic.jsx";
 import DesinscriptionNewsletter from "./pages/DesinscriptionNewsletter.jsx";
+import QcmPublic from "./pages/QcmPublic.jsx";
 import Formations from "./pages/Formations.jsx";
 import Quiz from "./pages/Quiz.jsx";
 import QuestManager from "./pages/QuestManager.jsx";
@@ -184,6 +185,8 @@ function AppRoutes() {
       <Route path="/pv-signer/:token" element={<SignerPvPublic />} />
       {/* PUBLIQUE : la désinscription de la newsletter (lien au bas de chaque e-mail, sans compte). */}
       <Route path="/desinscription/:token" element={<DesinscriptionNewsletter />} />
+      {/* Évaluation à froid (migration 219) : le QCM par lien signé, sans compte. */}
+      <Route path="/qcm/:token" element={<QcmPublic />} />
 
       {isPlatform ? (
         // --- Console plateforme (revente : gestion des organismes) ---

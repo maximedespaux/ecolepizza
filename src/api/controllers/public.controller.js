@@ -9,6 +9,7 @@ const { publish } = require('../lib/events.js');
 const { libellesEnClair } = require('../lib/zonesARemplir.js');
 const { estSignatureValide } = require('../lib/signatures.js');
 const { verifierLienDesinscription } = require('../lib/newsletter.js');
+const { verifierLienQcm } = require('../lib/lienQcm.js');
 const { enregistrerNewsletter, estInscritNewsletter } = require('../lib/consentements.js');
 const { verifierLienPv } = require('../lib/signaturePv.js');
 const { tableExiste } = require('../lib/colonnes.js');
@@ -349,4 +350,31 @@ const postNewsletterUnsub = async (req, res) => {
     }
 };
 
-module.exports = { getSignPage, submitSign, getPvSignPage, submitPvSign, getNewsletterUnsub, postNewsletterUnsub };
+/* ÉVALUATION À FROID (migration 219) — le lien DIRECT de l'e-mail : passer le QCM sans connexion.
+   Le jeton signé (lib/lienQcm.js) vise UNE instance (le generated_document du stagiaire). On RÉUTILISE
+   `takeQuiz` / `submitQuiz` en leur donnant un `req` synthétique : l'organisme et le document viennent
+   du jeton, et `qcmPublic` fait sauter le seul contrôle de PROPRIÉTÉ (le jeton EST l'autorisation). La
+   notation, la preuve, la transaction et l'unicité de tentative restent celles — éprouvées — du
+   passage authentifié. Lazy-require pour ne pas lier public.controller ↔ quiz.controller au chargement. */
+const prepublierQcm = (req) => {
+    const t = verifierLienQcm(req.params.token);
+    if (!t) return null;
+    req.params.documentId = t.documentId;
+    req.user = { organization_id: t.orgId, id: null, role: null };
+    req.qcmPublic = true;
+    return t;
+};
+
+const getQcmFroidPage = async (req, res) => {
+    if (!prepublierQcm(req)) return res.status(404).json({ message: 'Lien invalide ou expiré.' });
+    const { takeQuiz } = require('./quiz.controller.js');
+    return takeQuiz(req, res);
+};
+
+const submitQcmFroid = async (req, res) => {
+    if (!prepublierQcm(req)) return res.status(404).json({ message: 'Lien invalide ou expiré.' });
+    const { submitQuiz } = require('./quiz.controller.js');
+    return submitQuiz(req, res);
+};
+
+module.exports = { getSignPage, submitSign, getPvSignPage, submitPvSign, getNewsletterUnsub, postNewsletterUnsub, getQcmFroidPage, submitQcmFroid };
