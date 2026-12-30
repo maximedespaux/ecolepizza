@@ -784,12 +784,15 @@ function Programmes({ onStatus }) {
   const [indispo, setIndispo] = useState(null);
   const [formations, setFormations] = useState([]);
   const [multiFormations, setMultiFormations] = useState(false); // la 198 est-elle jouée ?
+  const [quizDispo, setQuizDispo] = useState(false); // la 220 est-elle jouée ?
+  const [quizzes, setQuizzes] = useState([]); // les QCM à joindre
   const [edite, setEdite] = useState(null); // règle en cours d'édition, ou "neuve"
 
   const charger = () => getReglesMail()
     .then((r) => {
       setRegles(r.data || []); setCat(r.catalogue || null);
       setMultiFormations(!!r.formations_multiples);
+      setQuizDispo(!!r.quiz_dispo); setQuizzes(r.quizzes || []);
       setIndispo(r.disponible === false ? r.message : null);
     })
     .catch((e) => onStatus({ type: "error", message: e.message }));
@@ -830,7 +833,7 @@ function Programmes({ onStatus }) {
 
         {edite && (
           <EditeurRegle regle={edite === "neuve" ? null : edite} cat={cat} formations={formations}
-            formationsMultiples={multiFormations}
+            formationsMultiples={multiFormations} quizDispo={quizDispo} quizzes={quizzes}
             onFerme={() => setEdite(null)} onEnregistre={() => { setEdite(null); charger(); }} onStatus={onStatus} />
         )}
 
@@ -951,11 +954,11 @@ function resumeRegle(v, cat, formations) {
   return { est, quand, dest, scope };
 }
 
-function EditeurRegle({ regle, cat, formations, formationsMultiples, onFerme, onEnregistre, onStatus }) {
+function EditeurRegle({ regle, cat, formations, formationsMultiples, quizDispo = false, quizzes = [], onFerme, onEnregistre, onStatus }) {
   const [v, setV] = useState(() => regle || {
     nom: "", declencheur: "fin_session", sens: "apres", decalage: 3, unite: "mois",
     program_id: null, program_ids: [], template_slug: null, destinataire: "stagiaire",
-    learner_id: null, company_id: null, objet: "", corps: "", actif: 1,
+    learner_id: null, company_id: null, quiz_id: null, objet: "", corps: "", actif: 1,
   });
   const [busy, setBusy] = useState(false);
   const [apercu, setApercu] = useState(null);
@@ -990,7 +993,8 @@ function EditeurRegle({ regle, cat, formations, formationsMultiples, onFerme, on
         ...v, decalage: Number(v.decalage) || 0,
         program_ids, program_id: program_ids.length === 1 ? program_ids[0] : null,
         template_slug: v.template_slug || null, destinataire: v.destinataire || "stagiaire",
-        learner_id: v.learner_id || null, company_id: v.company_id || null, actif: v.actif !== 0,
+        learner_id: v.learner_id || null, company_id: v.company_id || null,
+        quiz_id: v.quiz_id || null, actif: v.actif !== 0,
       };
       if (regle) await modifierRegleMail(regle.id, payload); else await creerRegleMail(payload);
       onStatus({ type: "success", message: regle ? "Règle enregistrée."
@@ -1089,6 +1093,29 @@ function EditeurRegle({ regle, cat, formations, formationsMultiples, onFerme, on
 
       <section className="mail-ed-bloc">
         <h4 className="mail-ed-titre"><span className="mail-ed-num">3</span> Le message</h4>
+        {/* JOINDRE UN QCM (migration 220) : le QCM est matérialisé dans l'espace du stagiaire et le
+            mail porte son lien direct via le jeton {Lien QCM} (dans la palette ci-dessous). */}
+        {(quizDispo || v.quiz_id) ? (
+          <div className="field">
+            <label htmlFor="regle-qcm">Joindre un QCM (facultatif)</label>
+            <select id="regle-qcm" className="inp" value={v.quiz_id || ""}
+              onChange={(e) => setV((p) => ({ ...p, quiz_id: e.target.value || null }))}>
+              <option value="">Aucun QCM</option>
+              {quizzes.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+            </select>
+            {v.quiz_id && (
+              <p className="hint" style={{ margin: "4px 0 0" }}>
+                Le QCM apparaît dans l'espace du stagiaire, et le mail porte le lien pour y répondre
+                sans connexion. Placez le jeton <code>{"{Lien QCM}"}</code> dans l'objet ou le
+                message (bouton «&nbsp;Lien QCM&nbsp;» dans la palette ci-dessous).
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="hint" style={{ margin: "0 0 10px" }}>
+            <Icon name="info" size={12} /> Joindre un QCM à un envoi demande la migration&nbsp;220.
+          </p>
+        )}
         <div className="field">
           <label htmlFor="regle-objet">Objet</label>
           <input id="regle-objet" className="inp" value={v.objet} onChange={maj("objet")}

@@ -1,7 +1,9 @@
 /**
- * LE LIEN DIRECT D'UN QCM — ouvrir un QCM sans connexion, depuis l'e-mail d'une évaluation à froid.
+ * LE LIEN DIRECT D'UN QCM — ouvrir un QCM sans connexion, depuis l'e-mail d'un envoi programmé
+ * (migration 220 ; typiquement une évaluation à froid « six mois après la fin », mais n'importe quelle
+ * règle peut joindre un QCM).
  *
- * POURQUOI. Une éval à froid part six mois après la formation : le stagiaire, à cette distance, a
+ * POURQUOI. Un QCM poussé des mois après la formation trouve un stagiaire qui, à cette distance, a
  * souvent oublié ses identifiants. Lui demander de se connecter, c'est perdre la réponse. Le lien
  * de l'e-mail porte donc un JETON SIGNÉ (JWT, rien à stocker — même modèle que la désinscription
  * newsletter et la signature à distance du PV de jury) qui vise UNE instance précise : le
@@ -21,7 +23,7 @@ const jwt = require('jsonwebtoken');
 const { appUrl } = require('./mailer.js');
 
 /* Le « but » gravé dans le jeton : voir l'en-tête. Refusé si le `p` d'un jeton n'est pas celui-ci. */
-const BUT_QCM = 'qcm-froid';
+const BUT_QCM = 'qcm-mail';
 /* La fenêtre de réponse. Assez large pour une relance, pas éternelle (le jeton est le sésame). */
 const VALIDITE = '180d';
 

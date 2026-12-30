@@ -643,6 +643,7 @@ const supprimerImage = async (req, res) => {
 const MIGRATION_179 = 'Migration 179 non jouée : les envois programmés ne sont pas encore disponibles.';
 const MIGRATION_196 = 'Migration 196 non jouée : les règles par document et le ciblage stagiaire/entreprise ne sont pas encore disponibles.';
 const MIGRATION_198 = 'Migration 198 non jouée : viser plusieurs formations n’est pas encore disponible.';
+const MIGRATION_220 = 'Migration 220 non jouée : joindre un QCM à une règle n’est pas encore disponible.';
 
 /* Écrit les formations d'une règle dans la table d'association (migration 198). Sans la table, ne
    fait rien : la règle garde son unique `mail_regle.program_id` (repli). On remplace en bloc
@@ -655,6 +656,15 @@ async function ecrireFormations(conn, regleId, programIds) {
         await conn.query('INSERT INTO mail_regle_formation (regle_id, program_id) VALUES ?',
             [ids.map((pid) => [regleId, pid])]);
     }
+}
+
+/* Écrit le QCM joint d'une règle À PART (migration 220), tolérant : sans la colonne, ne fait rien —
+   la règle garde son comportement d'avant (aucun QCM). Séparé de l'INSERT/UPDATE de la règle pour ne
+   pas démultiplier ses branches, comme `ecrireFormations`. NULL efface le rattachement. */
+async function ecrireQuizRegle(conn, regleId, orgId, quizId) {
+    if (!(await colonneExiste(conn, 'mail_regle', 'quiz_id'))) return;
+    await conn.query('UPDATE mail_regle SET quiz_id = ? WHERE id = ? AND organization_id = ?',
+        [quizId || null, regleId, orgId]);
 }
 
 /* LE VOCABULAIRE DE L'ÉCRAN, au même endroit que les règles (pas une liste recopiée à côté) :
@@ -711,6 +721,18 @@ const getRegles = async (req, res) => {
                LEFT JOIN learner tl ON tl.id = r.learner_id
                LEFT JOIN company tc ON tc.id = r.company_id`
             : '';
+        /* QCM JOINT (migration 220) : le QCM rattaché à la règle, pour l'afficher dans l'éditeur. Sans
+           la colonne, on lit les règles comme avant et l'écran ne propose pas de QCM (`quiz_dispo`). */
+        const aQuiz = await colonneExiste(conn, 'mail_regle', 'quiz_id');
+        const colsQuiz = aQuiz ? ', r.quiz_id, q.title AS quiz_titre' : '';
+        const joinQuiz = aQuiz ? 'LEFT JOIN quiz q ON q.id = r.quiz_id' : '';
+        /* Les QCM de l'organisme à proposer (id → intitulé), quand la 220 est jouée. */
+        let quizzes = [];
+        if (aQuiz) {
+            const [qs] = await conn.query(
+                'SELECT id, title FROM quiz WHERE organization_id = ? AND active = 1 ORDER BY title', [orgId]);
+            quizzes = qs;
+        }
         /* Les envois d'une règle d'ÉVÉNEMENT vivent dans mail_regle_doc, ceux d'une règle de DATE dans
            mail_regle_envoi ; une règle n'est que de l'une des deux familles, donc on additionne. */
         const envDoc = a196 ? "+ (SELECT COUNT(*) FROM mail_regle_doc y WHERE y.regle_id = r.id AND y.statut = 'envoye')" : '';
@@ -718,13 +740,14 @@ const getRegles = async (req, res) => {
         const [rows] = await conn.query(
             `SELECT r.id, r.nom, r.declencheur, r.sens, r.decalage, r.unite, r.program_id,
                     r.objet, r.corps, r.actif, DATE_FORMAT(r.depuis, '%Y-%m-%d') AS depuis,
-                    p.code AS formation_code, p.title AS formation_titre${cols196},
+                    p.code AS formation_code, p.title AS formation_titre${cols196}${colsQuiz},
                     ((SELECT COUNT(*) FROM mail_regle_envoi x WHERE x.regle_id = r.id AND x.statut = 'envoye') ${envDoc}) AS envoyes,
                     ((SELECT COUNT(*) FROM mail_regle_envoi x WHERE x.regle_id = r.id AND x.statut = 'echec') ${echDoc}) AS echecs,
                     (SELECT DATE_FORMAT(MAX(x.envoye_le), '%Y-%m-%d %H:%i') FROM mail_regle_envoi x WHERE x.regle_id = r.id) AS dernier
                FROM mail_regle r
                LEFT JOIN training_program p ON p.id = r.program_id
                ${join196}
+               ${joinQuiz}
               WHERE r.organization_id = ? ORDER BY r.created_at DESC`, [orgId]);
         /* LES FORMATIONS DE CHAQUE RÈGLE (migration 198) : la table d'association si elle existe,
            sinon l'unique program_id (repli). On rend `formations` (avec les noms, pour l'affichage) et
@@ -751,6 +774,8 @@ const getRegles = async (req, res) => {
             }),
             catalogue: catalogueRegles(modeles, remises),
             formations_multiples: a198,
+            quiz_dispo: aQuiz,
+            quizzes,
             disponible: true,
         });
     } catch (err) {
@@ -785,6 +810,10 @@ const creerRegle = async (req, res) => {
         if (v.program_ids.length > 1 && !(await tableExiste(conn, 'mail_regle_formation'))) {
             return res.status(503).json({ message: MIGRATION_198 });
         }
+        /* QCM JOINT (220) : le dire plutôt que d'enregistrer une règle sans son QCM. */
+        if (v.quiz_id && !(await colonneExiste(conn, 'mail_regle', 'quiz_id'))) {
+            return res.status(503).json({ message: MIGRATION_220 });
+        }
         const id = crypto.randomUUID();
         if (a196) {
             await conn.query(
@@ -802,6 +831,7 @@ const creerRegle = async (req, res) => {
                     v.program_id, v.objet, v.corps, v.actif, req.user.id]);
         }
         await ecrireFormations(conn, id, v.program_ids);
+        await ecrireQuizRegle(conn, id, req.user.organization_id, v.quiz_id);
         logAudit(req, 'mail.regle', 'MailRegle', id);
         res.status(201).json({ data: { id, ...v, phrase: phraseRegle(v) } });
     } catch (err) {
@@ -824,6 +854,9 @@ const modifierRegle = async (req, res) => {
         if (v.program_ids.length > 1 && !(await tableExiste(conn, 'mail_regle_formation'))) {
             return res.status(503).json({ message: MIGRATION_198 });
         }
+        if (v.quiz_id && !(await colonneExiste(conn, 'mail_regle', 'quiz_id'))) {
+            return res.status(503).json({ message: MIGRATION_220 });
+        }
         const [r] = a196
             ? await conn.query(
                 `UPDATE mail_regle SET nom = ?, declencheur = ?, sens = ?, decalage = ?, unite = ?,
@@ -841,6 +874,7 @@ const modifierRegle = async (req, res) => {
                     v.actif, req.params.id, req.user.organization_id]);
         if (!r.affectedRows) return res.status(404).json({ message: 'Règle introuvable.' });
         await ecrireFormations(conn, req.params.id, v.program_ids);
+        await ecrireQuizRegle(conn, req.params.id, req.user.organization_id, v.quiz_id);
         logAudit(req, 'mail.regle', 'MailRegle', req.params.id);
         res.json({ data: { id: req.params.id, ...v, phrase: phraseRegle(v) } });
     } catch (err) {

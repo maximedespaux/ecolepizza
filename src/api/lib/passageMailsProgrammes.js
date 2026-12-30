@@ -26,6 +26,10 @@ const { DECLENCHEURS, MAX_PAR_PASSAGE, dateCible, jourDe, valeursRegle } = requi
 const { rendre } = require('./mailsPersonnalises.js');
 const { formationsDeRegle } = require('./reglesDocument.js');
 const { colonneExiste, tableExiste } = require('./colonnes.js');
+/* QCM JOINT (migration 220) : une règle peut matérialiser un QCM dans l'espace du stagiaire et en
+   porter le lien signé dans le mail ({Lien QCM}). */
+const { materialiserQcm } = require('./materialiserQcm.js');
+const { signerLienQcm, lienQcmUrl } = require('./lienQcm.js');
 
 /** Aujourd'hui, dans le fuseau de l'organisme — le serveur, lui, tourne en UTC. */
 function aujourdhuiA(zone = FUSEAU, instant = new Date()) {
@@ -57,10 +61,13 @@ async function passerLesReglesMail({ conn, envoyer, orgName, zone = FUSEAU, inst
        arrive — leur déclencheur n'est pas dans DECLENCHEURS (voir la boucle : `if (!d) continue`). */
     const aCible = await colonneExiste(conn, 'mail_regle', 'learner_id');
     const colsCible = aCible ? ', learner_id, company_id' : '';
+    /* QCM JOINT (migration 220) : sans la colonne, on lit les règles comme avant — aucun QCM joint. */
+    const aQuiz = await colonneExiste(conn, 'mail_regle', 'quiz_id');
+    const colsQuiz = aQuiz ? ', quiz_id' : '';
     let regles;
     try {
         [regles] = await conn.query(
-            `SELECT id, organization_id, nom, declencheur, sens, decalage, unite, program_id${colsCible},
+            `SELECT id, organization_id, nom, declencheur, sens, decalage, unite, program_id${colsCible}${colsQuiz},
                     objet, corps, DATE_FORMAT(depuis, '%Y-%m-%d') AS depuis
                FROM mail_regle WHERE actif = 1`);
     } catch (err) {
@@ -129,11 +136,22 @@ async function passerLesReglesMail({ conn, envoyer, orgName, zone = FUSEAU, inst
                création (cible ≥ depuis). Sans la seconde, créer une règle « trois mois après la
                fin » écrirait d'un coup à trois ans d'anciens stagiaires. */
             if (!cible || cible > aujourdhui || cible < r.depuis) continue;
+            /* QCM JOINT (220) : matérialiser le QCM dans l'espace du dossier (idempotent) et bâtir son
+               lien signé AVANT le test d'adresse — le QCM apparaît même sans e-mail, et quand l'adresse
+               est complétée, la notif part au passage suivant vers ce MÊME document. */
+            let lienQcm = '';
+            if (aQuiz && r.quiz_id) {
+                const docId = await materialiserQcm(conn, {
+                    quizId: r.quiz_id, enrollmentId: ligne.enrollment_id,
+                    learnerId: ligne.learner_id, orgId: r.organization_id,
+                });
+                if (docId) lienQcm = lienQcmUrl(signerLienQcm(docId, r.organization_id));
+            }
             /* PAS D'ADRESSE, PAS D'ENVOI — et on ne marque rien : la fiche peut se compléter, et
                le message partira au passage suivant. */
             if (!ligne.email) continue;
 
-            const valeurs = valeursRegle(ligne, orgName);
+            const valeurs = { ...valeursRegle(ligne, orgName), 'Lien QCM': lienQcm };
             const r2 = await envoyer({
                 to: ligne.email,
                 objet: rendre(r.objet, valeurs),

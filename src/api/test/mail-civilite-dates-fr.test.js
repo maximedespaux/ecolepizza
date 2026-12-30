@@ -98,7 +98,8 @@ test('le passage remplit {Civilité} et met {Date de fin} en français (pas en A
 test('passage et crochets lisent l.civility et passent par valeursRegle (une seule source)', () => {
     const passage = lire('lib/passageMailsProgrammes.js');
     assert.match(passage, /l\.first_name, l\.last_name, l\.email, l\.civility,/, 'le passage lit la civilité');
-    assert.match(passage, /const valeurs = valeursRegle\(ligne, orgName\);/);
+    /* La SOURCE reste valeursRegle(ligne, orgName) ; le passage y ajoute seulement {Lien QCM} (220). */
+    assert.match(passage, /const valeurs = \{ \.\.\.valeursRegle\(ligne, orgName\), 'Lien QCM': lienQcm \};/);
     assert.match(passage, /const JETONS_REGLE = Object\.keys\(valeursRegle\(\)\);/, 'dérivé, pas recopié');
 
     const crochet = lire('lib/crochetMailsDocument.js');
