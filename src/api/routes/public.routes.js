@@ -1,6 +1,7 @@
 const express = require('express');
 const {
     getSignPage, submitSign, getPvSignPage, submitPvSign, getNewsletterUnsub, postNewsletterUnsub,
+    getQcmFroidPage, submitQcmFroid,
 } = require('../controllers/public.controller.js');
 const { rateLimit } = require('../middlewares/rateLimit.js');
 
@@ -30,5 +31,16 @@ const newsletterLimiter = rateLimit({
 });
 router.get('/newsletter/:token', newsletterLimiter, getNewsletterUnsub);
 router.post('/newsletter/:token', newsletterLimiter, postNewsletterUnsub);
+
+/* ÉVALUATION À FROID (migration 219) : le QCM passé via le lien direct de l'e-mail, sans connexion.
+   Le jeton signé vise UNE instance (le document du stagiaire) et son unicité de tentative est déjà
+   celle du passage authentifié. On borne tout de même par jeton ET par IP, comme la newsletter : le
+   POST écrit (quiz_response) et le GET relit, un porteur de lien ne doit pas pouvoir marteler. */
+const qcmLimiter = rateLimit({
+    windowMs: 15 * 60000, max: 30, maxIp: 120, key: 'qcm-froid', countAll: true,
+    identifiant: (req) => String(req.params.token || '').slice(0, 24),
+});
+router.get('/qcm/:token', qcmLimiter, getQcmFroidPage);
+router.post('/qcm/:token', qcmLimiter, submitQcmFroid);
 
 module.exports = router;

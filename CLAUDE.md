@@ -262,7 +262,34 @@ le drapeau.
 
 ---
 
-## 4. Migrations — **la 218 à jouer ; la 217 à jouer ; la 216 à jouer ; la 215 à jouer ; la 214 à jouer (DONNÉES, facultative) ; la 213 à jouer ; la 212 à jouer ; la 211 à jouer ; la 210 à jouer ; la 209 à jouer ; la 208 à jouer ; la 207 à jouer ; la 206 À JOUER (FACULTATIVE) ; la 205 à jouer ; la 204 à REVERTER (inutilisée), la 203 à jouer ; la 202, la 201 et la 200, la 199 et la 198 à jouer ; la 197 jouée (2026-10-01) ; la 196, la 195, la 194 et la 193 à jouer, la 192 jouée (2026-09-30) ; la 191 à jouer, la 190 à reverter (2026-09-29) ; la 186 et la 188 à jouer ; toutes jouées jusqu'à la 185 ; la 177 et la 175 à constater (relevé le 2026-09-28)**
+## 4. Migrations — **la 219 à jouer ; la 218 à jouer ; la 217 à jouer ; la 216 à jouer ; la 215 à jouer ; la 214 à jouer (DONNÉES, facultative) ; la 213 à jouer ; la 212 à jouer ; la 211 à jouer ; la 210 à jouer ; la 209 à jouer ; la 208 à jouer ; la 207 à jouer ; la 206 À JOUER (FACULTATIVE) ; la 205 à jouer ; la 204 à REVERTER (inutilisée), la 203 à jouer ; la 202, la 201 et la 200, la 199 et la 198 à jouer ; la 197 jouée (2026-10-01) ; la 196, la 195, la 194 et la 193 à jouer, la 192 jouée (2026-09-30) ; la 191 à jouer, la 190 à reverter (2026-09-29) ; la 186 et la 188 à jouer ; toutes jouées jusqu'à la 185 ; la 177 et la 175 à constater (relevé le 2026-09-28)**
+
+**219 est À JOUER** (`219_quiz_eval_froid.sql`, l'ÉVALUATION À FROID — un QCM poussé et notifié par e-mail
+quelques mois APRÈS la fin de la formation, HORS parcours, demandé le 2026-12-30). Cinq colonnes sur `quiz` :
+`froid_decalage` (smallint), `froid_unite` (varchar — jour/mois/annee), `froid_objet` (varchar) et
+`froid_corps` (text) pour l'e-mail, et `froid_depuis` (date), le GARDE-FOU. Un QCM se poussait au jour N du
+stage (ou N jours avant le début) ; l'éval à froid Qualiopi part « 6 mois APRÈS la fin », un ancrage qui
+n'existait pas. Le déclencheur est TOUJOURS « fin de session, après » : on ne règle donc que le délai, l'unité
+et l'e-mail (section « Évaluation à froid » de l'éditeur de QCM). Un passage (`lib/passageQcmFroid.js`, toutes
+les 30 min depuis `server.js`) MATÉRIALISE le QCM comme `releaseAutoQuizzes` (un `generated_document` type QCM +
+`document_formation` par dossier échu), puis envoie la notif (best-effort, `lib/envoiGroupe.js`). L'ANTI-DOUBLON
+est l'existence du QCM (pas de table) ; `froid_depuis`, posé au PREMIER passage à l'actif (`COALESCE`, effacé si
+on désactive), empêche d'arroser le passé d'avant l'activation — sans lui, cocher « 6 mois après la fin »
+écrirait d'un coup à tous les anciens stagiaires finis depuis plus de six mois. L'e-mail porte un LIEN DIRECT
+(JWT signé, `lib/lienQcm.js`, 180 j, rien à stocker) qui vise UNE instance : la route publique `/qcm/:token`
+(front `QcmPublic` → le MÊME `QuizModal` que l'espace) réutilise `takeQuiz`/`submitQuiz`, le jeton tenant lieu
+d'autorisation (il saute la seule PROPRIÉTÉ — `estPublic` ; notation, preuve, transaction, unicité de tentative
+INCHANGÉES). La réponse étant un `generated_document` rattaché au stagiaire et à sa formation (163), « qui a
+répondu / quelle formation » se lit tout seul dans Résultats QCM. TOLÉRANT (`colonneExiste`) : sans la 219, le
+passage ne fait rien, l'éditeur montre le bloc mais enregistrer une éval à froid ACTIVE répond 503 « migration
+219 ». **Elle se vérifie par l'API, sans SQL** : enregistrer un QCM avec une éval à froid active répond 200 (et
+non 503), puis `GET /api/quizzes/:id` rend `froid_decalage` non nul (et `froid_dispo: true`) ; sans les colonnes,
+`froid_dispo` est false. Ou une requête, qui doit rendre 5 :
+`SELECT COUNT(*) FROM information_schema.COLUMNS WHERE table_schema='impastio' AND table_name='quiz' AND column_name IN ('froid_decalage','froid_unite','froid_objet','froid_corps','froid_depuis');`
+⚠️ Son revert retire les cinq colonnes : les réglages d'éval à froid sont perdus ; les QCM déjà matérialisés et
+les réponses recueillies RESTENT (ils vivent dans `generated_document` / `quiz_response`). Tests :
+`eval-froid.test.js` (le lien signé, le passage — échéance / garde-fou / anti-doublon / tolérance —, et les
+contrats de source : 503, bascule publique, routes `/qcm/:token`).
 
 **218 est À JOUER** (`218_recipe_target_pct.sql`, le PRIX CONSEILLÉ d'une fiche technique passe d'une « marge
 sur coût » à un OBJECTIF DE COÛT MATIÈRE — demandé le 2026-12-08). Une colonne `recipe.target_pct` (smallint,

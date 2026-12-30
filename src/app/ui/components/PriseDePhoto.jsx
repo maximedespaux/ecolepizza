@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon.jsx";
-import { useEchap } from "../lib/useEchap.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 
 /**
  * Prendre une photo SANS QUITTER LA PAGE — aperçu en direct, puis déclencheur.
@@ -30,7 +30,8 @@ export default function PriseDePhoto({ onPhoto, onClose }) {
   const fluxRef = useRef(null);
   const [erreur, setErreur] = useState(null);
   const [prete, setPrete] = useState(false);
-  useEchap(onClose);
+  // Échap reste branché sur `onClose` (comme avant) : la caméra s'arrête au démontage (cf. effet ci-dessous).
+  const refModale = useModaleA11y(onClose);
 
   useEffect(() => {
     let annule = false;
@@ -87,7 +88,7 @@ export default function PriseDePhoto({ onPhoto, onClose }) {
 
   return createPortal(
     <div className="overlay">
-      <div className="modal" style={{ maxWidth: 560 }}>
+      <div ref={refModale} className="modal" style={{ maxWidth: 560 }} role="dialog" aria-modal="true" aria-label="Prendre une photo" tabIndex={-1}>
         <div className="mhead">
           <h3 style={{ fontSize: 16 }}>Prendre une photo</h3>
           <button className="x" onClick={fermer} aria-label="Fermer"><Icon name="x" size={16} /></button>

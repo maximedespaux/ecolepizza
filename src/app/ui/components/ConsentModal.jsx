@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon.jsx";
 import { getMyConsents, setMyConsent } from "../api/apiClient.js";
 import { dateHeure } from "../lib/format.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 
 /**
  * LA DEMANDE DE CONSENTEMENT — posée une fois, et une seule.
@@ -66,6 +67,11 @@ export default function ConsentModal() {
   const [busy, setBusy] = useState(false);
   const [erreur, setErreur] = useState(null);
 
+  // Fermer SANS RIEN ÉCRIRE (ne pas répondre n'est pas refuser) ; stable, pour le clavier (Échap).
+  const fermer = useCallback(() => setADemander(null), []);
+  // `actif` suit la visibilité : la fenêtre se monte vide et ne paraît qu'une fois la question connue.
+  const refModale = useModaleA11y(fermer, !!aDemander);
+
   useEffect(() => {
     getMyConsents().then((r) => {
       // `null` : migration non jouée, ou compte sans fiche stagiaire. Rien à demander.
@@ -99,13 +105,14 @@ export default function ConsentModal() {
 
   return createPortal(
     <div className="overlay">
-      <div className="modal consent-modal">
+      <div ref={refModale} className="modal consent-modal" role="dialog" aria-modal="true"
+        aria-label={maj ? "Votre accord doit être mis à jour" : aDemander.titre} tabIndex={-1}>
         <div className="mhead">
           <h3 style={{ fontSize: 16, display: "flex", alignItems: "center", gap: 8 }}>
             <Icon name="shield" size={17} /> {maj ? "Votre accord doit être mis à jour" : aDemander.titre}
           </h3>
           {/* La croix ferme SANS RIEN ÉCRIRE : ne pas répondre n'est pas refuser. */}
-          <button className="x" onClick={() => setADemander(null)} aria-label="Fermer sans répondre">
+          <button className="x" onClick={fermer} aria-label="Fermer sans répondre">
             <Icon name="x" size={16} />
           </button>
         </div>

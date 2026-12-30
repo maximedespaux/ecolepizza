@@ -4,6 +4,7 @@ import { Icon } from "./Icon.jsx";
 import { dateHeure } from "../lib/format.js";
 import GrilleCorrigee from "./GrilleCorrigee.jsx";
 import { compterMots, MOTS_MAX_DEFAUT } from "../lib/mots.js";
+import { useModaleA11y } from "../lib/useModaleA11y.js";
 
 // Correction d'un QCM : bonnes réponses (vert) + réponses données (croix si fausse).
 function ReviewList({ review }) {
@@ -71,8 +72,16 @@ function ReponseLibre({ valeur, max, onChange }) {
   );
 }
 
-/** Passage d'un QCM par le stagiaire : une question à la fois, puis résultat. */
-function QuizModal({ documentId, onClose, onDone }) {
+/**
+ * Passage d'un QCM : une question à la fois, puis résultat.
+ *
+ * `charger` / `soumettre` sont injectables (défaut = l'espace stagiaire authentifié). L'ÉVALUATION
+ * À FROID (migration 219) réutilise exactement ce composant par son lien public signé : elle passe
+ * les versions publiques (`takeQcmPublic` / `submitQcmPublic`, autorisées par le jeton) et
+ * `sansFermeture` — sur une page autonome, il n'y a rien à refermer.
+ */
+function QuizModal({ documentId, onClose, onDone, charger = takeQuiz, soumettre = submitQuiz, sansFermeture = false }) {
+  const refModale = useModaleA11y(onClose);
   const [quiz, setQuiz] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [idx, setIdx] = useState(0);
@@ -86,7 +95,7 @@ function QuizModal({ documentId, onClose, onDone }) {
   const [showReview, setShowReview] = useState(false);
 
   useEffect(() => {
-    takeQuiz(documentId)
+    charger(documentId)
       .then(({ data }) => {
         setQuiz(data.quiz); setQuestions(data.questions || []);
         if (data.done) setAlreadyDone(data.previous);
@@ -94,7 +103,7 @@ function QuizModal({ documentId, onClose, onDone }) {
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [documentId]);
+  }, [documentId, charger]);
 
   const isGrid = (t) => t === "GRID_SINGLE" || t === "GRID_MULTI";
   const q = questions[idx];
@@ -124,17 +133,17 @@ function QuizModal({ documentId, onClose, onDone }) {
 
   async function finish() {
     setSubmitting(true); setError(null);
-    try { const { data } = await submitQuiz(documentId, answers); setResult(data); if (data.review) setReview(data.review); }
+    try { const { data } = await soumettre(documentId, answers); setResult(data); if (data.review) setReview(data.review); }
     catch (e) { setError(e.message); }
     finally { setSubmitting(false); }
   }
 
   return (
     <div className="overlay">
-      <div className="modal" style={{ maxWidth: 620 }}>
+      <div ref={refModale} className="modal" style={{ maxWidth: 620 }} role="dialog" aria-modal="true" aria-label={quiz ? quiz.title : "QCM"} tabIndex={-1}>
         <div className="mhead">
           <h3>{quiz ? quiz.title : "QCM"}</h3>
-          <button className="x" onClick={onClose} aria-label="Fermer">×</button>
+          {!sansFermeture && <button className="x" onClick={onClose} aria-label="Fermer">×</button>}
         </div>
         <div className="mbody">
           {loading ? <p className="lead">Chargement…</p>
